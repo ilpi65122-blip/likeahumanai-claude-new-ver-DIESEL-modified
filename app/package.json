@@ -1,0 +1,35 @@
+{
+  "name": "dgt-2027-app",
+  "version": "1.0.0",
+  "description": "Diesel Global Trading 2027 - platform (VPS 1). Milestone 1: company admission and partner sign-in.",
+  "scripts": {
+    "start": "tsx platform/src/main.ts",
+    "dev": "tsx watch platform/src/main.ts",
+    "db:migrate": "tsx platform/src/cli.ts migrate",
+    "db:seed": "tsx platform/src/cli.ts seed",
+    "db:reset": "tsx platform/src/cli.ts reset",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.1",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/formbody": "^9.0.2",
+    "@fastify/static": "^11.0.0",
+    "fastify": "^5.12.8",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  },
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.9"
+  }
+}

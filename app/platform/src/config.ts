@@ -1,0 +1,53 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+export const repoRoot = path.resolve(appRoot, '..');
+
+/** Loads app/.env (if present) without overriding variables already set. */
+export function loadEnvFile(file = path.join(appRoot, '.env')): void {
+  if (!existsSync(file)) return;
+  for (const raw of readFileSync(file, 'utf8').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || line.startsWith('#')) continue;
+    const eq = line.indexOf('=');
+    if (eq < 0) continue;
+    const key = line.slice(0, eq).trim();
+    let value = line.slice(eq + 1).trim();
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+    if (process.env[key] === undefined) process.env[key] = value;
+  }
+}
+
+export interface Config {
+  port: number;
+  host: string;
+  databaseUrl?: string;
+  pgliteDir: string;
+  cookieSecure: boolean;
+  devPreview: boolean;
+  seedPassword: string;
+  /** Live messaging, payments and deployment stay off until the owner authorizes them. */
+  liveMessaging: false;
+  payments: false;
+}
+
+export function readConfig(env = process.env): Config {
+  if (env.LIVE_MESSAGING === 'true' || env.PAYMENTS === 'true') {
+    throw new Error('LIVE_MESSAGING and PAYMENTS are disabled in this milestone until the owner authorizes them.');
+  }
+  return {
+    port: Number(env.PORT ?? 3000),
+    host: env.HOST ?? '127.0.0.1',
+    databaseUrl: env.DATABASE_URL || undefined,
+    pgliteDir: path.resolve(appRoot, env.PGLITE_DIR ?? '.pglite'),
+    cookieSecure: env.COOKIE_SECURE === 'true',
+    devPreview: env.DEV_PREVIEW !== 'false',
+    seedPassword: env.SEED_PASSWORD ?? 'Test-Only-2027!',
+    liveMessaging: false,
+    payments: false,
+  };
+}
+
+export const tankerImagePath = path.join(repoRoot, 'Diesel-Global-Trading-2027', 'Images', 'Blue-Hour-Tanker.png');

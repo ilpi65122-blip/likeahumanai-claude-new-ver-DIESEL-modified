@@ -1,0 +1,103 @@
+import { createReadStream, existsSync } from 'node:fs';
+import path from 'node:path';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
+import cookie from '@fastify/cookie';
+import formbody from '@fastify/formbody';
+import fastifyStatic from '@fastify/static';
+import { appRoot, tankerImagePath, type Config } from './config.js';
+import type { Db } from './db.js';
+import type { Actor } from './authz.js';
+import { actorFromSession } from './services/auth.js';
+import { HttpError } from './security.js';
+import { apiRoutes } from './routes/api.js';
+import { pageRoutes } from './routes/pages.js';
+import { errorPage } from './views/pages.js';
+import { page } from './views/layout.js';
+
+export const SESSION_COOKIE = 'dgt_session';
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    actor: Actor | null;
+    sessionToken?: string;
+  }
+}
+
+export interface AppContext {
+  db: Db;
+  config: Config;
+}
+
+const PUBLIC_POSTS = [/^\/apply$/, /^\/apply\/status\/[^/]+\/resubmit$/, /^\/signin$/, /^\/invite\/[^/]+$/,
+  /^\/api\/applications$/, /^\/api\/applications\/status\/[^/]+\/resubmit$/, /^\/api\/auth\/signin$/, /^\/api\/invitations\/[^/]+\/accept$/];
+
+export function isLoopback(ip: string) {
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+}
+
+export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
+  const app = Fastify({ logger: false, trustProxy: false, bodyLimit: 256 * 1024 });
+  await app.register(cookie);
+  await app.register(formbody);
+  await app.register(fastifyStatic, { root: path.join(appRoot, 'platform', 'public'), prefix: '/static/', index: false });
+
+  app.decorateRequest('actor', null);
+
+  app.addHook('onRequest', async (req) => {
+    req.sessionToken = req.cookies[SESSION_COOKIE];
+    req.actor = await actorFromSession(ctx.db, req.sessionToken);
+  });
+
+  // CSRF: signed-in writes need the session's token; public writes must come from this site.
+  app.addHook('preHandler', async (req) => {
+    if (!['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) return;
+    const url = req.url.split('?')[0];
+    const origin = req.headers.origin;
+    if (origin) {
+      let host = '';
+      try { host = new URL(origin).host; } catch { /* invalid */ }
+      if (host !== req.headers.host) throw new HttpError(403, 'Cross-site request refused.', 'csrf');
+    }
+    if (PUBLIC_POSTS.some((re) => re.test(url))) return;
+    if (!req.actor) return; // the route itself answers 401
+    const sent = (req.headers['x-csrf-token'] as string | undefined) ?? (req.body as any)?._csrf;
+    if (sent !== req.actor.csrfToken) throw new HttpError(403, 'The form expired. Reload the page and try again.', 'csrf');
+  });
+
+  app.addHook('onSend', async (req, reply, payload) => {
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('Referrer-Policy', 'same-origin'); // links carry private tokens: never send them to other sites
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Content-Security-Policy', "default-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    if (!req.url.startsWith('/static/') && !req.url.startsWith('/images/')) reply.header('Cache-Control', 'no-store');
+    return payload;
+  });
+
+  app.setErrorHandler((error: any, req: FastifyRequest, reply: FastifyReply) => {
+    const status = error instanceof HttpError ? error.status : error.statusCode && error.statusCode < 500 ? error.statusCode : 500;
+    const message = status >= 500 ? 'Something went wrong on the server.' : error.message;
+    if (status >= 500) console.error(error);
+    if (req.url.startsWith('/api/')) {
+      return reply.code(status).send({ error: { code: error.code ?? 'error', message, fields: error.fields } });
+    }
+    return reply.code(status).type('text/html; charset=utf-8').send(page(errorPage(status, message, req.actor), { title: 'Error', actor: req.actor, devPreview: ctx.config.devPreview }));
+  });
+
+  app.setNotFoundHandler((req, reply) => {
+    if (req.url.startsWith('/api/')) return reply.code(404).send({ error: { code: 'not_found', message: 'Not found.' } });
+    return reply.code(404).type('text/html; charset=utf-8').send(page(errorPage(404, 'This page does not exist.', req.actor), { title: 'Not found', actor: req.actor, devPreview: ctx.config.devPreview }));
+  });
+
+  // The original illustration, served unchanged from the source folder (never cropped or re-encoded).
+  app.get('/images/blue-hour-tanker.png', async (_req, reply) => {
+    if (!existsSync(tankerImagePath)) return reply.code(404).send('Image missing');
+    reply.header('Cache-Control', 'public, max-age=3600');
+    return reply.type('image/png').send(createReadStream(tankerImagePath));
+  });
+
+  app.get('/health', async () => ({ ok: true, database: ctx.db.label, liveMessaging: false, payments: false, deployment: false }));
+
+  await app.register(async (api) => apiRoutes(api, ctx), { prefix: '/api' });
+  await app.register(async (pages) => pageRoutes(pages, ctx));
+  return app;
+}
