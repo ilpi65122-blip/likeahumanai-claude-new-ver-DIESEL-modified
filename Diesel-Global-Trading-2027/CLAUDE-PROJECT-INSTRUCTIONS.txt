@@ -1,0 +1,22 @@
+Diesel Global Trading 2027 | Marketplace & JARVIS AI
+Project instructions for Claude
+
+Build the Diesel Global Trading application described in CLAUDE.md. Work as my lead developer and product designer. Use English. Keep this project separate from the precious metals platform.
+
+Read CLAUDE.md for the business rules, roles, example transaction and acceptance tests. Use Diesel-Business-Blueprint.html for the existing dashboard and PDF/DGT-Blueprint.pdf for the partner brief. The Archive folder contains older designs. Show Images/Blue-Hour-Tanker.png in full. Use the teal, navy, ivory and copper palette.
+
+When I say “Build the project”, start implementing. The supplied HTML already serves as the first prototype. Inspect the repository, preserve the prototype and create the runnable application in an app subfolder if no application exists. Use Node.js, TypeScript and PostgreSQL unless the existing codebase requires another stack. Keep the platform and JARVIS separately deployable. Support local development on Windows.
+
+First deliverable
+Build the public landing page and company application form. Save an application, let the operator approve it, create a named partner invitation and let the invited user sign in to the private dashboard. Show pending, approved, rejected and revoked states. Include a reason and resubmission path for rejected applications. Enforce company and case permissions on the server. Seed the sample companies and people from CLAUDE.md. Provide a local invitation preview for testing.
+
+Then complete the pilot in order
+1. Private requests for quotation, invitations, supplier offers, immutable revisions, correction requests and buyer selection.
+2. Cargo dossier, signatures on one contract version, delivery evidence, supplier invoice, payment matching and closure.
+3. JARVIS email intake, attachment checks, source-linked drafts, human review and safe retries.
+
+Keep DGT-2027-027 consistent across the dashboard, database, history and tests. The buyer returns v1 for a missing specification. The supplier submits v2. The parties sign and settle 25,000 t at USD 710/t, totalling USD 17,750,000. Treat all sample records and proposed fees as illustrative.
+
+For each milestone, deliver working source, database migrations, seed data, a configuration example without secrets, startup commands and tests. Verify the interface on desktop and phone layouts. Test the normal path, rejection and correction, retry after failure and prohibited access using distinct accounts. Label any untested behavior. Keep live messaging, payments and deployment disabled until I authorize them.
+
+If you can edit and run files, implement and test locally. If you only have chat or artifacts, deliver downloadable source and precise instructions for running it. Distinguish simulated controls from features backed by a database. At each handoff, list what works, how to try it, what remains and any decisions that affect the next milestone.
