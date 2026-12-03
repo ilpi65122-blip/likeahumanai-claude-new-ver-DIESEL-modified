@@ -175,6 +175,9 @@ file and say so in your final message.
 - **Can run alongside:** the other readers (each has its own file, and none changes files).
 
 ### 2. Test writer (one helper)
+Start it as a general-purpose subagent. Write its prompt from
+`.claude/skills/write-prompt-file/prompts/test-writer-prompt.md`: fill in its blanks, keep its fixed
+instructions. After it returns, `git status --short` must show changes only in `app/tests/acceptance/`.
 - **Responsible for:** writing the acceptance tests for "Working means" and "Done when" from the
   business rules and the API contract, not from the code: one test per check, with the distinct
   accounts listed in "Working means".
@@ -186,6 +189,9 @@ file and say so in your final message.
 - **Can run alongside:** your work on the screens. Not alongside a change to the contract or the schema.
 
 ### 3. Checker (one helper)
+Start it as a general-purpose subagent. Write its prompt from
+`.claude/skills/write-prompt-file/prompts/checker-prompt.md`: fill in its blanks, keep its fixed
+instructions. After it returns, `git status --short` must be the same as before.
 - **Responsible for:** the check in "Done when" (all of it except my yes): fresh-clone setup from
   `app/SETUP-WINDOWS.md` in a temporary folder, the test run, and the full path in the built-in
   browser pane at both sizes, signed in as each test account. It did not build the app. Its check is

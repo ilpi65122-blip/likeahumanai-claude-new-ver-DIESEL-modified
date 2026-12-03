@@ -34,6 +34,7 @@ where to work, when to commit) this file wins.
 | Prompt file | `instruction.md` at the top of the repo = the current job (open now: milestone 1). A finished job's prompt file is in its own folder, such as `milestones/m1-admission/instruction.md`. | Claude, I approve | The build session (a fresh session) |
 | Prompt file template | `.claude/skills/write-prompt-file/formats/instruction-template.md` | Claude, I approve | Claude, to start the next milestone's prompt file with me |
 | Source reader helper (reads one source file, changes no files) | `.claude/agents/source-reader.md` | Claude, I approve | The build session, when the prompt file's "Agents" names it |
+| Helper prompt templates (source reader, test writer, checker) | `.claude/skills/write-prompt-file/prompts/` | Claude, I approve | The build session, to brief each helper |
 | The app (code, migrations, seed data, tests, Windows setup) | `app/` on GitHub `main` | Claude | Me, to try it once and say yes or no; the next milestone |
 | Milestone record (prompt file, README, test results) | `milestones/<milestone>/` on GitHub `main` | Claude | Me; the next milestone's session |
 | Decision log and open questions | `decision-log.md` | Claude writes, I decide | Every session |
@@ -43,6 +44,12 @@ where to work, when to commit) this file wins.
 - Sources Claude can always open: all files are in this repo. The PDF and the big HTML are read by the source reader, so the build session does not fill up with them.
 - Old chats cannot be read by a fresh session, so decisions go into files.
 - `Diesel-Global-Trading-2027/Archive/` holds older designs. Do not build from them.
+- The repo copy of `Diesel-Global-Trading-2027/` is the one to use. The folder it was copied from
+  (`Documents\Codex\2026-11-29\new-chat-2\`) is an old copy: if I change a source file, I change it here.
+- What has run and what is untested (December 2026): the prompt file `instruction.md` was handed to a
+  fresh helper once; its questions were fixed in the file. Not run yet for Diesel: the `/write-prompt-file`
+  skill, a reuse of the template for a second milestone, and the three helper prompt templates.
+  The next skill to make, once milestone 1 shows which steps repeat: one for building a milestone.
 
 ### 4 Simplify
 
@@ -51,6 +58,7 @@ where to work, when to commit) this file wins.
 - The prompt is saved in a file, so I do not explain the same things again.
 - The work ends by saving the finished milestone to GitHub, which also records my approval.
 - The course pipeline with its loop and waits: `harness-notes.md`, "2 Current pipeline".
+- Parked: does a small fix need the whole pipeline? Decide when the pipeline feels too heavy or too light.
 
 ### 5 Responsibility
 

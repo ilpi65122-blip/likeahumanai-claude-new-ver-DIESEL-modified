@@ -58,7 +58,7 @@ Claude adds a short README.md in that folder that points back to this prompt fil
 
 ## Agents
 <The helpers the session starts, or "None: the session does all the work itself." Example: milestones/m1-admission/instruction.md, "Agents".>
-<For each helper: what it is responsible for; where it stops (which files it may change, and that it does not publish or commit); what it returns; what must exist before it starts; what it can run alongside.>
+<For each helper: which prompt template in `.claude/skills/write-prompt-file/prompts/` it uses (source reader, test writer, checker) and which worker; what it is responsible for; where it stops (which files it may change, and that it does not publish or commit); what it returns; what must exist before it starts; what it can run alongside.>
 <The order of the helpers. Which shared parts only the main session edits (for example the database schema, the permission rules, the shared layout). Two helpers never edit the same code; needing another helper's result only sets the order.>
 <What happens when a helper fails (for example a file cannot be read, or setup fails), and how many check rounds there are before the work is shown to me.>
 <If a helper does the check from "Done when", say that its check counts as yours, which count goes into "Result", and that it cannot judge my yes.>

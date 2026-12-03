@@ -12,7 +12,7 @@ built by Claude Code in milestones, using the harness from
 | `app/` | The app (made by milestone 1) |
 | `milestones/` | One record folder per finished milestone |
 | `decision-log.md` | Decisions and open questions |
-| `.claude/` | The write-prompt-file skill, its template and the source-reader helper |
+| `.claude/` | The write-prompt-file skill, its template, the source-reader helper and the helper prompt templates (source reader, test writer, checker) |
 | `harness-notes.md` | History: how the harness was made in the course |
 
 ## Start the open job
