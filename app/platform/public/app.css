@@ -165,3 +165,7 @@ footer.site { border-top: 1px solid var(--line); padding: 18px 0 30px; color: va
   .masthead nav a { font-size: 14px; }
 }
 @media print { .masthead nav, .btn, .actions { display: none; } }
+@media (max-width: 760px) {
+  .table-wrap::after { content: "Swipe sideways to see all columns →"; display: block; position: sticky; left: 0; padding: 8px 12px;
+    font-size: 13px; color: var(--soft); background: #f1f2ea; border-top: 1px solid #e2e8e3; width: min(100%, 92vw); }
+}

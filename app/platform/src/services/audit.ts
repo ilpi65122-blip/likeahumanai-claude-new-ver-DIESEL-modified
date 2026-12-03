@@ -63,7 +63,7 @@ export async function outbox(q: Queryable, e: OutboxInput): Promise<string> {
 export async function listAudit(q: Queryable, limit = 200) {
   const { rows } = await q.query(
     `SELECT id::text, at, actor_label, entity_type, entity_id, action, prior_status, new_status, reason, case_id, case_version
-       FROM audit_log ORDER BY id DESC LIMIT $1`,
+       FROM audit_log ORDER BY audit_log.id DESC LIMIT $1`,
     [limit],
   );
   return rows;

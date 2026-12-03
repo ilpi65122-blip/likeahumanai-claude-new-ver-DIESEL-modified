@@ -64,9 +64,9 @@ Every account uses the test password **`Test-Only-2027!`** (from `.env`, `SEED_P
    Click **Open my application status** and keep that tab: it is the applicant's private link.
 2. In a second browser window (or a private window), **Partner sign-in** as Iris. Open **Applications**,
    open the new application and **Reject with reason** (for example "Registration number is missing a country prefix.").
-3. Back in the applicant tab, reload: the state is **Rejected** with Iris's reason. Correct the form and **Resubmit**. It is **Pending** again, version 2.
-4. As Iris, open the application again and **Approve company**. Click **Invite <name>**, choose case `DGT-2027-027`
-   and a case role if you want, and **Create invitation**.
+3. Back in the applicant tab, reload: the state is **Rejected** with Iris's reason. Correct the form, tick the "fictional test data only" box again (it is asked on every submission) and **Resubmit**. It is **Pending** again, version 2.
+4. As Iris, open the application again and **Approve company**. Click **Invite <name>**. Case access is optional: to give it, choose case `DGT-2027-027`
+   **and** its case role (both are needed together). Then **Create invitation**.
 5. Open **Message preview** (top menu). It shows the invitation email that would be sent (it is **not** sent).
    Click its link in a private window, set a password of 12+ characters and accept: the new partner is signed in.
 6. Sign in as each test account above and compare what each one sees. Try a direct link you should not have, for example
