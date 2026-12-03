@@ -200,7 +200,8 @@ export function outboxPage(events: any[]): Raw {
 }
 
 export function errorPage(status: number, message: string, actor: Actor | null): Raw {
-  const title = status === 403 ? 'No access' : status === 404 ? 'Not found' : status === 401 ? 'Sign in required' : 'Something went wrong';
+  const title = status === 403 ? 'No access' : status === 404 ? 'Not found' : status === 401 ? 'Sign in required'
+    : status === 409 ? 'This cannot be done right now' : status === 410 ? 'No longer available' : status === 422 ? 'Check the details' : status === 429 ? 'Please wait' : 'Something went wrong';
   return html`<p class="eyebrow">Error ${status}</p><h1>${title}</h1><div class="card"><p>${message}</p>
     <div class="actions">${actor ? html`<a class="btn" href="/desk">Back to the trade desk</a>` : html`<a class="btn" href="/signin">Partner sign-in</a> <a class="btn ghost" href="/">Home</a>`}</div></div>`;
 }
@@ -228,7 +229,7 @@ export function deskPage(actor: Actor, cases: any[], operatorData?: { pending: A
   ${op && operatorData ? html`<section aria-labelledby="ops" class="section"><h2 id="ops">Pending approvals</h2>
     <div class="cards">
       <div class="card"><p class="eyebrow">Applications</p><p class="serif" style="font-size:34px;margin:0">${operatorData.counts.pending ?? 0}</p><p>pending review · ${operatorData.counts.rejected ?? 0} returned · ${operatorData.counts.approved ?? 0} approved</p><a href="/admin/applications">Review applications</a></div>
-      <div class="card"><p class="eyebrow">Invitations</p><p class="serif" style="font-size:34px;margin:0">${operatorData.invitations}</p><p>open named invitations</p><a href="/admin/invitations">Manage invitations</a></div>
+      <div class="card"><p class="eyebrow">Invitations</p><p class="serif" style="font-size:34px;margin:0">${operatorData.invitations}</p><p>open named invitation${operatorData.invitations === 1 ? '' : 's'}</p><a href="/admin/invitations">Manage invitations</a></div>
     </div>
     ${operatorData.pending.length ? html`<div class="table-wrap section"><table><caption class="eyebrow" style="text-align:left;padding:10px 12px">Waiting for a decision</caption>
       <thead><tr><th>Reference</th><th>Company</th><th>Version</th><th>Submitted</th><th></th></tr></thead><tbody>
@@ -264,7 +265,7 @@ export function casePage(view: any): Raw {
   return html`<p class="eyebrow">Case ${view.id} · you are ${view.roleLabel}</p>
   <section class="desk" aria-labelledby="desk-title">
     <div class="desk-top">
-      <div><div class="over">${view.id} · Sample case · fictional</div><h2 id="desk-title">${view.title}</h2></div>
+      <div><div class="over">${view.id} · Sample case · fictional</div><h1 id="desk-title">${view.title}</h1></div>
       <div role="status" class="status-pill" aria-label="Case status">${view.status}</div>
     </div>
     ${t ? html`<div class="metrics" aria-label="Key figures">

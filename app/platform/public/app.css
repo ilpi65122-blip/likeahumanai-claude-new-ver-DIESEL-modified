@@ -127,7 +127,7 @@ tr:last-child td { border-bottom: 0; }
 .desk { background: var(--desk); color: var(--desk-text); border: 1px solid #355256; border-radius: 16px; overflow: hidden; }
 .desk-top { background: var(--desk-top); padding: 16px 22px; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; justify-content: space-between; }
 .desk-top .over { color: #9bbab5; font-size: .78rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
-.desk-top h2 { color: #f3f7f5; margin: 2px 0 0; font-size: clamp(24px, 3vw, 32px); }
+.desk-top h1 { color: #f3f7f5; margin: 2px 0 0; font-size: clamp(24px, 3vw, 32px); line-height: 1.1; }
 .status-pill { background: #24453e; color: #ccf1dc; border: 1px solid #698d80; border-radius: 30px; padding: 6px 16px; font-weight: 650; font-size: 16px; }
 .desk-body { padding: 20px 22px 22px; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; }
 .desk .box { background: var(--desk-box); border: 1px solid var(--desk-line); border-radius: 10px; padding: 16px 18px; }
