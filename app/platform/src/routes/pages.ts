@@ -3,7 +3,12 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../server.js';
 import { isLoopback, SESSION_COOKIE } from '../server.js';
 import { getCaseAccess, isOperator, requireActor, requireOperator, type Actor } from '../authz.js';
-import { recordSignIn, signIn, signOut } from '../services/auth.js';
+import { actorFromSession, createSession, recordSignIn, signIn, signOut } from '../services/auth.js';
+import { audit } from '../services/audit.js';
+import { dropAll, migrate } from '../db.js';
+import { seed, SEED_ACCOUNTS } from '../seed.js';
+import { PILOT_ACCOUNTS } from '../seedPilot.js';
+import { SCENARIO_KEYS, type WorkspaceCtx } from '../views/jarvisWorkspace.js';
 import * as apps from '../services/applications.js';
 import * as invs from '../services/invitations.js';
 import * as orgs from '../services/organizations.js';
@@ -24,6 +29,11 @@ import { page } from '../views/layout.js';
 import * as v from '../views/pages.js';
 import type { Raw } from '../views/html.js';
 import { setSessionCookie } from './api.js';
+
+const DEMO_LABELS: Record<string, string> = {
+  usr_iris: 'Operator', usr_mara: 'Buyer', usr_leon: 'Supplier', usr_omar: 'Seller finance', usr_eva: 'Broker', usr_ines: 'Rival supplier',
+  usr_who: 'Pilot buyer', usr_santos_sig: 'Pilot seller', usr_santos_fin: 'Pilot finance', usr_ronifica: 'Intermediary',
+};
 
 const NOTICES: Record<string, string> = {
   approved: 'Company approved and created. Create a named invitation next.',
@@ -56,16 +66,18 @@ const NOTICES: Record<string, string> = {
   jv_linked: 'Email linked to the case. JARVIS will check its attachments.',
   jv_dismissed: 'Email dismissed.',
   jv_retry: 'Delivery queued again. JARVIS checks the provider receipts before it sends.',
+  sim_as: 'Local demo: you now see the workspace as this person. In the pilot the role comes only from the signed-in account.',
+  sim_reset: 'Local demo: every fictional record is back at the start.',
   fee_signed: 'Fee agreement signed for your company (simulated, not legally binding).',
   fee_paid: 'Fee payment recorded. No money moved through DGT.',
 };
 
 export async function pageRoutes(app: FastifyInstance, { db, config }: AppContext) {
-  const send = (req: FastifyRequest, reply: FastifyReply, title: string, body: Raw, opts: { current?: string; hero?: Raw; status?: number } = {}) => {
+  const send = (req: FastifyRequest, reply: FastifyReply, title: string, body: Raw, opts: { current?: string; hero?: Raw; status?: number; wide?: boolean } = {}) => {
     const n = (req.query as any)?.notice as string | undefined;
     const flash = n && NOTICES[n] ? { kind: 'ok' as const, text: NOTICES[n] } : null;
     return reply.code(opts.status ?? 200).type('text/html; charset=utf-8')
-      .send(page(body, { title, actor: req.actor, current: opts.current, hero: opts.hero, flash, devPreview: config.devPreview }));
+      .send(page(body, { title, actor: req.actor, current: opts.current, hero: opts.hero, flash, devPreview: config.devPreview, wide: opts.wide }));
   };
   const signedIn = (req: FastifyRequest, reply: FastifyReply): Actor | null => {
     if (!req.actor) {
@@ -403,11 +415,23 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
     }
     return out;
   };
-  const jarvisView = async (actor: Actor, x = {}) => jarvisPage(actor, await jv.queueFor(db, actor), await jarvisCases(actor), x);
+  /* JARVIS workspace (owner request 2026-12-04): the local demo controls appear only with DEV_PREVIEW on this computer. */
+  const demoOn = (req: FastifyRequest) => config.devPreview && isLoopback(req.ip);
+  const DEMO_IDS = [...SEED_ACCOUNTS.filter((a) => a.id !== 'usr_tom' && a.id !== 'usr_sofia'), ...PILOT_ACCOUNTS];
+  const demoAccounts = () => DEMO_IDS.map((a) => ({ id: a.id, name: a.name, label: DEMO_LABELS[a.id] ?? a.title }));
+  const jarvisView = async (req: FastifyRequest, actor: Actor, x = {}) => {
+    const scenario = String((req.query as any)?.scenario ?? '');
+    const ws: WorkspaceCtx = {
+      today: todayOf(config),
+      cases: await cases.listMyCases(db, actor),
+      demo: demoOn(req) ? { accounts: demoAccounts(), scenario: SCENARIO_KEYS.includes(scenario) ? scenario : undefined, mailboxUrl: `http://localhost:${process.env.JARVIS_PAGE_PORT ?? 3100}` } : undefined,
+    };
+    return jarvisPage(actor, await jv.queueFor(db, actor), await jarvisCases(actor), x, ws);
+  };
   app.get('/jarvis', async (req, reply) => {
     const actor = signedIn(req, reply);
     if (!actor) return reply;
-    return send(req, reply, 'JARVIS', await jarvisView(actor), { current: '/jarvis' });
+    return send(req, reply, 'JARVIS', await jarvisView(req, actor), { current: '/jarvis', wide: true });
   });
   const jarvisAction = async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply, form: string,
     run: (actor: Actor, body: Record<string, unknown>) => Promise<any>, notice: (r: any) => string, anchor: string) => {
@@ -419,9 +443,41 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
     } catch (e) {
       if (!isValidation(e)) throw e;
       const { _csrf, ...values } = body;
-      return send(req, reply, 'JARVIS', await jarvisView(actor, { errors: e.fields, values, message: e.message, form }), { status: e.status, current: '/jarvis' });
+      return send(req, reply, 'JARVIS', await jarvisView(req, actor, { errors: e.fields, values, message: e.message, form }), { status: e.status, current: '/jarvis', wide: true });
     }
   };
+  /** Local demo only: switch to another fictional demo account (no password), like the prototype's role switcher. */
+  app.post('/dev/simulate-as', async (req, reply) => {
+    if (!demoOn(req)) throw notFound();
+    const actor = requireActor(req.actor);
+    const b = (req.body ?? {}) as any;
+    const target = DEMO_IDS.find((a) => a.id === b.user_id);
+    if (!target) throw new HttpError(400, 'Choose one of the demo accounts.', 'validation');
+    await signOut(db, req.sessionToken);
+    const token = await createSession(db, target.id);
+    const next = (await actorFromSession(db, token))!;
+    await audit(db, { actor: next, entityType: 'user', entityId: next.userId, action: 'signed_in', reason: `Local demo: "Simulate as" from ${actor.fullName}` });
+    setSessionCookie(reply, token, config.cookieSecure);
+    const scenario = SCENARIO_KEYS.includes(String(b.scenario)) ? `&scenario=${b.scenario}` : '';
+    return reply.redirect(`/jarvis?notice=sim_as${scenario}`, 303);
+  });
+  /** Local demo only: put every fictional record back to the start (same as npm run db:reset), keeping JARVIS connected. */
+  app.post('/dev/reset', async (req, reply) => {
+    if (!demoOn(req)) throw notFound();
+    const actor = requireActor(req.actor);
+    if ((req.body as any)?.confirm !== 'yes') throw new HttpError(400, 'Tick the box to confirm the reset.', 'validation');
+    const tokens = (await db.query<{ token_hash: string; user_id: string; label: string }>('SELECT token_hash, user_id, label FROM service_tokens')).rows;
+    await dropAll(db);
+    await migrate(db);
+    await seed(db, config.seedPassword);
+    for (const t of tokens) {
+      await db.query('INSERT INTO service_tokens (token_hash, user_id, label) VALUES ($1, $2, $3) ON CONFLICT (token_hash) DO NOTHING', [t.token_hash, t.user_id, t.label]);
+    }
+    const back = (await db.query<{ id: string }>('SELECT id FROM users WHERE email = $1', [actor.email])).rows[0];
+    if (!back) { reply.clearCookie(SESSION_COOKIE, { path: '/' }); return reply.redirect('/signin', 303); }
+    setSessionCookie(reply, await createSession(db, back.id), config.cookieSecure);
+    return reply.redirect('/jarvis?notice=sim_reset', 303);
+  });
   type JP = { Params: { id: string } };
   app.post<JP>('/jarvis/drafts/:id/approve', async (req, reply) => jarvisAction(req, reply, `draft:${req.params.id}`, (a, b) => jv.approveDraft(db, a, req.params.id, b), (r) => `jv_${r.status}`, '#review'));
   app.post<JP>('/jarvis/drafts/:id/reject', async (req, reply) => jarvisAction(req, reply, `draft:${req.params.id}`, (a, b) => jv.rejectDraft(db, a, req.params.id, b), () => 'jv_rejected', '#review'));
