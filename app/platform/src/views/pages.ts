@@ -296,9 +296,9 @@ export function deskPage(actor: Actor, cases: any[], operatorData?: { pending: A
       : anyActive ? html`<p class="muted">No cases are assigned to you yet.</p>` : ''}
   </section>
   ${jarvis ? html`<section aria-labelledby="jv" class="section"><h2 id="jv">JARVIS</h2><div class="cards">
-    <div class="card"><p class="eyebrow">Drafts for your review</p><p class="serif" style="font-size:34px;margin:0">${jarvis.myDrafts}</p><a href="/jarvis#review">Open the approval queue</a></div>
-    ${op ? html`<div class="card"><p class="eyebrow">Manual review</p><p class="serif" style="font-size:34px;margin:0">${jarvis.manualReview}</p><p>emails from unknown senders or for an unclear case</p><a href="/jarvis#manual">Review emails</a></div>
-    <div class="card"><p class="eyebrow">Delivery failures</p><p class="serif" style="font-size:34px;margin:0">${jarvis.failures}</p><a href="/jarvis#failures">Retry deliveries</a></div>` : ''}
+    <div class="card"><p class="eyebrow">Drafts for your review</p><p class="serif" style="font-size:34px;margin:0">${jarvis.myDrafts}</p><a href="/jarvis/drafts">Open the approval queue</a></div>
+    ${op ? html`<div class="card"><p class="eyebrow">Manual review</p><p class="serif" style="font-size:34px;margin:0">${jarvis.manualReview}</p><p>emails from unknown senders or for an unclear case</p><a href="/jarvis/manual">Review emails</a></div>
+    <div class="card"><p class="eyebrow">Delivery failures</p><p class="serif" style="font-size:34px;margin:0">${jarvis.failures}</p><a href="/jarvis/failures">Retry deliveries</a></div>` : ''}
   </div></section>` : ''}`;
 }
 

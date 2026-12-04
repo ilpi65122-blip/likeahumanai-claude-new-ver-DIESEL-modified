@@ -2,7 +2,7 @@
 // retries, manual review) and the JARVIS panel on the case page. Server-rendered, no JavaScript.
 import type { Actor } from '../authz.js';
 import { fmtDateTime, html, raw, type Raw } from './html.js';
-import { explainer, sidebar, simulateBar, todayGrid, todayModel, type WorkspaceCtx } from './jarvisWorkspace.js';
+import { explainer, sectionHead, sidebar, simulateBar, todayGrid, todayModel, VIEWS, type JarvisView, type WorkspaceCtx } from './jarvisWorkspace.js';
 
 type Errors = Record<string, string> | undefined;
 export interface JarvisExtras { errors?: Errors; values?: Record<string, any>; message?: string; form?: string; }
@@ -33,7 +33,7 @@ function sourceLinks(sources: any[], caseId: string | null): Raw {
   return html`<p class="small"><strong>Sources:</strong> ${sources.map((s: any, i: number) => {
     const link = s.type === 'attachment' ? html`<a href="/jarvis/attachments/${s.id}">${s.label}</a>`
       : s.type === 'revision' && caseId ? html`<a href="/cases/${caseId}#offers">${s.label}</a>`
-      : s.type === 'email' ? html`<a href="#email-${s.id}">${s.label}</a>`
+      : s.type === 'email' ? html`<a href="/jarvis/sources#email-${s.id}">${s.label}</a>`
       : s.type === 'document' && caseId ? html`<a href="/cases/${caseId}/documents/${s.id}">${s.label}</a>`
       : html`${s.label}`;
     return html`${i ? ' · ' : ''}${link}`;
@@ -130,46 +130,57 @@ function notificationRow(actor: Actor, n: any, x: JarvisExtras): Raw {
   </article>`;
 }
 
-export function jarvisPage(actor: Actor, qv: any, cases: { id: string; people: { id: string; name: string; role: string }[] }[], x: JarvisExtras = {}, ws?: WorkspaceCtx): Raw {
+export function jarvisPage(actor: Actor, qv: any, cases: { id: string; people: { id: string; name: string; role: string }[] }[], x: JarvisExtras = {}, ws?: WorkspaceCtx, view: JarvisView = 'today'): Raw {
   const pending = qv.drafts.filter((d: any) => d.status === 'pending' && d.mine);
   const decided = qv.drafts.filter((d: any) => !(d.status === 'pending' && d.mine));
   const ctx: WorkspaceCtx = ws ?? { today: new Date().toISOString().slice(0, 10), cases: [] };
   const m = todayModel(actor, qv, ctx);
-  return html`${simulateBar(actor, ctx)}
+  const back = VIEWS[view].path;
+  const sources = qv.emails.filter((e: any) => e.status !== 'manual_review');
+  const others = qv.notifications.filter((n: any) => n.status !== 'failed');
+  const simNote = html`<div class="note jw-simnote"><span class="sim">Simulated</span> Email in and out is simulated: nothing is received from or sent to a real mailbox. JARVIS prepares tasks and drafts;
+    only the assigned reviewer can approve one, and approving never changes an offer or a case status. Demo queue · external delivery disabled.</div>`;
+  let body: Raw;
+  switch (view) {
+    case 'inbox':
+      body = html`${sectionHead(view, qv.tasks.length)}<section id="tasks" aria-label="Incoming tasks">
+        ${qv.tasks.length ? html`<div class="cards">${qv.tasks.map(taskCard)}</div>` : html`<p class="muted">No JARVIS tasks for you.</p>`}</section>`;
+      break;
+    case 'drafts':
+      body = html`${sectionHead(view, pending.length)}<section id="review" aria-label="Drafts waiting for your review">
+        ${pending.length ? html`<div class="cards">${pending.map((d: any) => draftCard(actor, d, x, back))}</div>` : html`<p class="muted">No drafts are waiting for your review.</p>`}
+        ${decided.length ? html`<details class="section"><summary>Earlier drafts (${decided.length})</summary><div class="cards">${decided.map((d: any) => draftCard(actor, d, x, back))}</div></details>` : ''}</section>`;
+      break;
+    case 'manual':
+      body = html`${sectionHead(view, qv.manualReview.length)}<section id="manual" aria-label="Manual review">
+        ${qv.manualReview.length ? html`<div class="cards">${qv.manualReview.map((e: any) => emailCard(actor, e, x, cases))}</div>` : html`<p class="muted">Nothing waiting.</p>`}</section>`;
+      break;
+    case 'failures':
+      body = html`${sectionHead(view, qv.failures.length)}<section id="failures" aria-label="Delivery failures">
+        ${qv.failures.length ? html`<div class="cards">${qv.failures.map((n: any) => notificationRow(actor, n, x))}</div>` : html`<p class="muted">No failed deliveries.</p>`}</section>`;
+      break;
+    case 'notifications':
+      body = html`${sectionHead(view, qv.notifications.length)}<section id="notifications" aria-label="All notifications">
+        ${qv.notifications.length ? html`<div class="cards">${[...qv.failures, ...others].map((n: any) => notificationRow(actor, n, x))}</div>` : html`<p class="muted">No notifications yet.</p>`}</section>`;
+      break;
+    case 'deadlines':
+      body = html`${sectionHead(view, m.caseItems.length + m.evidence.length)}${todayGrid(actor, qv, ctx, 'deadlines')}`;
+      break;
+    case 'sources':
+      body = html`${sectionHead(view, sources.length)}<section id="sources" aria-label="Source documents">
+        ${sources.length ? html`<div class="cards">${sources.map((e: any) => emailCard(actor, e, x, cases))}</div>` : html`<p class="muted">No emails for you.</p>`}</section>`;
+      break;
+    default:
+      body = todayGrid(actor, qv, ctx);
+  }
+  return html`${simulateBar(actor, ctx, view)}
   <div class="jw-grid">
-  ${sidebar(actor, m, qv.notifications.length, !!ctx.demo)}
-  <div class="jw-main">
-  ${todayGrid(actor, qv, ctx)}
-  <div class="note jw-simnote"><span class="sim">Simulated</span> Email in and out is simulated: nothing is received from or sent to a real mailbox. JARVIS prepares tasks and drafts;
-    only the assigned reviewer can approve one, and approving never changes an offer or a case status. Demo queue · external delivery disabled.</div>
-  <h2 class="jw-details">Details</h2>
-
-  <section class="section" id="review" aria-labelledby="h-review"><h2 id="h-review">Drafts / approval queue</h2>
-    ${pending.length ? html`<div class="cards">${pending.map((d: any) => draftCard(actor, d, x, '/jarvis'))}</div>` : html`<p class="muted">No drafts are waiting for your review.</p>`}
-    ${decided.length ? html`<details class="section"><summary>Earlier drafts (${decided.length})</summary><div class="cards">${decided.map((d: any) => draftCard(actor, d, x, '/jarvis'))}</div></details>` : ''}
-  </section>
-
-  ${qv.operator ? html`<section class="section" id="manual" aria-labelledby="h-manual"><h2 id="h-manual">Manual review</h2>
-    <p class="small muted">Unknown senders, emails without exactly one case ID and ambiguous attachments wait here. Nothing reaches a case until you link it.</p>
-    ${qv.manualReview.length ? html`<div class="cards">${qv.manualReview.map((e: any) => emailCard(actor, e, x, cases))}</div>` : html`<p class="muted">Nothing waiting.</p>`}
-  </section>` : ''}
-
-  <section class="section" id="tasks" aria-labelledby="h-tasks"><h2 id="h-tasks">Incoming tasks</h2>
-    ${qv.tasks.length ? html`<div class="cards">${qv.tasks.map(taskCard)}</div>` : html`<p class="muted">No JARVIS tasks for you.</p>`}
-  </section>
-
-  <section class="section" id="sources" aria-labelledby="h-sources"><h2 id="h-sources">Source documents</h2>
-    <p class="small muted">Emails and their original attachments, kept unchanged with a SHA-256 checksum.</p>
-    ${qv.emails.filter((e: any) => e.status !== 'manual_review').length ? html`<div class="cards">${qv.emails.filter((e: any) => e.status !== 'manual_review').map((e: any) => emailCard(actor, e, x, cases))}</div>` : html`<p class="muted">No emails for you.</p>`}
-  </section>
-
-  ${qv.operator ? html`<section class="section" id="failures" aria-labelledby="h-fail"><h2 id="h-fail">Delivery failures and retries</h2>
-    ${qv.failures.length ? html`<div class="cards">${qv.failures.map((n: any) => notificationRow(actor, n, x))}</div>` : html`<p class="muted">No failed deliveries.</p>`}
-    ${qv.notifications.filter((n: any) => n.status !== 'failed').length ? html`<details class="section"><summary>All notifications (${qv.notifications.length})</summary>
-      <div class="cards">${qv.notifications.filter((n: any) => n.status !== 'failed').map((n: any) => notificationRow(actor, n, x))}</div></details>` : ''}
-  </section>` : ''}
+  ${sidebar(actor, m, qv.notifications.length, !!ctx.demo, view)}
+  <div class="jw-main jw-view-${view}">
+  ${body}
+  ${simNote}
   </div>
-  ${explainer(qv, ctx, statusBadge(qv.status))}
+  ${explainer(qv, ctx, statusBadge(qv.status), view)}
   </div>`;
 }
 
@@ -182,7 +193,7 @@ export function casePanel(view: any, panel: any): Raw {
     <h2 id="jarvis-title" style="margin-top:0">${t ? t.title : 'No JARVIS task for you'}</h2>
     ${t ? html`<p>${t.detail}</p>${findingsList(t.findings)}` : html`<p class="muted">JARVIS has nothing for you on this case.</p>`}
     ${d ? html`<p class="small" style="margin-top:10px"><strong>${d.kindLabel}:</strong> ${d.subject} · ${statusPill(d.status)}
-      ${panel.openDrafts ? html` · <a href="/jarvis#review">Review ${panel.openDrafts} draft${panel.openDrafts === 1 ? '' : 's'}</a>` : ''}</p>` : ''}
+      ${panel.openDrafts ? html` · <a href="/jarvis/drafts">Review ${panel.openDrafts} draft${panel.openDrafts === 1 ? '' : 's'}</a>` : ''}</p>` : ''}
     <p class="small muted">${panel.status.online ? 'JARVIS online.' : 'JARVIS is offline. Cases continue; new emails and drafts wait.'} Demo queue · external delivery disabled.</p>
   </section>`;
 }

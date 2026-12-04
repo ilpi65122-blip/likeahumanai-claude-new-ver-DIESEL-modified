@@ -157,3 +157,13 @@ main h2.jw-details { margin: 30px 0 4px; font-size: 26px; }
   .jw-seg { flex-wrap: nowrap; overflow-x: auto; border-radius: 16px; }
   .jw-seg button { flex: none; }
 }
+
+/* Section pages (each menu item is its own page) */
+.jw-section-head .jw-date a { color: #ecd0a0; text-decoration: none; border-bottom: 1px solid rgba(236,208,160,.4); }
+.jw-h1count { display: inline-grid; place-items: center; min-width: 1.4em; height: 1.4em; padding: 0 .3em; margin-left: .2em; vertical-align: middle; border-radius: 999px;
+  font: 700 .42em/1 Consolas, monospace; letter-spacing: 0; color: #0b292e; background: #ecd0a0; -webkit-text-fill-color: #0b292e; }
+.jw-main > section > .cards { margin-top: 6px; }
+@media (max-width: 900px) {
+  .jw-nav { display: flex; flex-wrap: wrap; overflow: visible; }
+  .jw-nav a { padding: 7px 10px; font-size: 14.5px; }
+}
