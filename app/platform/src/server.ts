@@ -3,6 +3,7 @@ import path from 'node:path';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import cookie from '@fastify/cookie';
 import formbody from '@fastify/formbody';
+import multipart from '@fastify/multipart';
 import fastifyStatic from '@fastify/static';
 import { appRoot, tankerImagePath, type Config } from './config.js';
 import type { Db } from './db.js';
@@ -39,6 +40,8 @@ export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, trustProxy: false, bodyLimit: 256 * 1024 });
   await app.register(cookie);
   await app.register(formbody);
+  // Offer forms upload one specification sheet (PDF, at most 5 MB). Fields arrive as {value}; see formFields().
+  await app.register(multipart, { attachFieldsToBody: true, limits: { fileSize: 5 * 1024 * 1024 + 1, files: 1, fields: 30 } });
   await app.register(fastifyStatic, { root: path.join(appRoot, 'platform', 'public'), prefix: '/static/', index: false });
 
   app.decorateRequest('actor', null);
@@ -60,7 +63,8 @@ export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
     }
     if (PUBLIC_POSTS.some((re) => re.test(url))) return;
     if (!req.actor) return; // the route itself answers 401
-    const sent = (req.headers['x-csrf-token'] as string | undefined) ?? (req.body as any)?._csrf;
+    const bodyToken = (req.body as any)?._csrf;
+    const sent = (req.headers['x-csrf-token'] as string | undefined) ?? (bodyToken && typeof bodyToken === 'object' ? bodyToken.value : bodyToken);
     if (sent !== req.actor.csrfToken) throw new HttpError(403, 'The form expired. Reload the page and try again.', 'csrf');
   });
 
@@ -100,4 +104,22 @@ export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
   await app.register(async (api) => apiRoutes(api, ctx), { prefix: '/api' });
   await app.register(async (pages) => pageRoutes(pages, ctx));
   return app;
+}
+
+/** Turns a multipart body (fields as {value}, one file) into plain values; the file becomes {filename, content}. */
+export async function formFields(body: unknown): Promise<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries((body ?? {}) as Record<string, any>)) {
+    const part = Array.isArray(v) ? v[0] : v;
+    if (part && typeof part === 'object' && part.type === 'file') {
+      const content: Buffer = await part.toBuffer();
+      if (part.file?.truncated) out[k] = { filename: part.filename, content: Buffer.alloc(5 * 1024 * 1024 + 1) };
+      else out[k] = { filename: part.filename, content };
+    } else if (part && typeof part === 'object' && part.type === 'field') {
+      out[k] = part.value;
+    } else {
+      out[k] = v;
+    }
+  }
+  return out;
 }

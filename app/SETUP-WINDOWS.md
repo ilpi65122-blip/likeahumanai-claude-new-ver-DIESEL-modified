@@ -1,7 +1,22 @@
 # Run Diesel Global Trading 2027 on Windows
 
 Milestone 1: company applications, operator approval or rejection, resubmission, named partner invitations,
-sign-in and role-based access for case `DGT-2027-027`. Everything is fictional. Nothing is deployed, sent or paid.
+sign-in and role-based access for case `DGT-2027-027`.
+Milestone 2: private requests for quotation (RFQs), supplier invitations, private offers with unchanged revisions,
+correction requests and the selection of one revision. Everything is fictional. Nothing is deployed, sent or paid.
+
+## Already ran milestone 1? Get milestone 2 (3 commands)
+
+Stop the app (Ctrl+C) if it is running, then in PowerShell, in the repo folder:
+
+```powershell
+git fetch origin; git checkout m2-rfq; git pull
+cd app; npm install; npm start
+```
+
+On its first start the app adds the milestone 2 sample records (the RFQ and two offers on `DGT-2027-027`) to your
+existing demo data. For a clean start instead, run `npm run db:reset` before `npm start`.
+(After your yes, milestone 2 is on `main`: use `git checkout main` and `git pull`.)
 
 ## What you need
 
@@ -17,11 +32,11 @@ sign-in and role-based access for case `DGT-2027-027`. Everything is fictional. 
 cd $HOME\Documents
 git clone https://github.com/ilpi65122-blip/likeahumanai-claude-new-ver-DIESEL-modified.git
 cd likeahumanai-claude-new-ver-DIESEL-modified
-git checkout m1-admission
+git checkout main
 ```
 
-If you already have the folder: `cd` into it, then `git fetch origin` and `git checkout m1-admission`, then `git pull`.
-(After your yes, the milestone is on `main` and you use `git checkout main` and `git pull` instead.)
+If you already have the folder: `cd` into it, then `git fetch origin`, `git checkout main` and `git pull`.
+To try a milestone before your yes, check out its branch instead (milestone 2: `m2-rfq`).
 
 ## 2. Install and configure (once)
 
@@ -57,6 +72,7 @@ Every account uses the test password **`Test-Only-2027!`** (from `.env`, `SEED_P
 | Eva Noor (broker, Tide Agency) | eva.noor@tideagency.example | Only the introduction and its acknowledgements |
 | Tom Ash (revoked, Delta Fuels) — *fictional test data* | tom.ash@deltafuels.example | A "revoked" membership and no company or case records |
 | Sofia Park (unrelated, Granite Bay Petroleum) — *fictional test data* | sofia.park@granitebay.example | Her own company only, no case |
+| Ines Duarte (rival supplier, Saltmarsh Energy) — *fictional test data* | ines.duarte@saltmarsh.example | The RFQ and only her own offer, never North Quay's |
 
 ## 5. Try the whole path (about 5 minutes)
 
@@ -72,6 +88,25 @@ Every account uses the test password **`Test-Only-2027!`** (from `.env`, `SEED_P
 6. Sign in as each test account above and compare what each one sees. Try a direct link you should not have, for example
    as Eva: http://localhost:3000/cases/DGT-2027-027/documents/doc_rfq — it answers **No access**.
 7. As Iris, open **Partner CRM** and **Revoke** a membership with a reason. That person loses access on their next click.
+
+## 5b. Try milestone 2: request, offers, correction and selection (about 5 minutes)
+
+1. Sign in as **Mara**. Open case **DGT-2027-027**. Below the case desk you see the request for quotation and
+   **Compare offers**: North Quay v1 ($710/t, *specification sheet missing*) next to Saltmarsh Energy v1 ($724/t).
+2. Under North Quay, keep the suggested reason and click **Request missing specification**.
+   The case status becomes **Correction requested** and Leon is responsible. v1 is kept.
+3. In a private window, sign in as **Leon**. He sees only North Quay's offer and the buyer's reason.
+   In **Submit revised offer (v2)** keep the price and dates, choose the file
+   `app\samples\DGT-2027-027-specification-sheet-FICTIONAL.pdf` and click **Submit revised offer**.
+4. Back as **Mara**, reload: **Revised offer under review**. v1 shows "Returned for correction"; v2 can be selected.
+   Click **Select this revision (North Quay v2)**. The status is **Offer selected** and the award is locked to v2
+   (25,000 t × $710 = $17,750,000).
+5. Sign in as **Ines**: she sees only her own offer, now **Not selected**, and nothing about North Quay.
+   **Message preview** shows the messages that would be sent (not sent).
+6. To start a new request: as Mara, **Trade desk → New request for quotation**. It opens case DGT-2027-028;
+   invite a company's person from the case page.
+
+To repeat the demo, reset the data (section 7).
 
 ## 6. Run the tests
 

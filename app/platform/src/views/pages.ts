@@ -4,6 +4,7 @@ import type { InvitationRow } from '../services/invitations.js';
 import type { MemberRow, OrganizationRow } from '../services/organizations.js';
 import { esc, fmtDate, fmtDateTime, fmtNumber, html, raw, type Raw } from './html.js';
 import { pill } from './layout.js';
+import { quotingSection, type CaseExtras } from './rfq.js';
 
 type Errors = Record<string, string> | undefined;
 const err = (errors: Errors, key: string) => (errors?.[key] ? html`<span class="error" id="${key}-error">${errors[key]}</span>` : '');
@@ -237,21 +238,23 @@ export function deskPage(actor: Actor, cases: any[], operatorData?: { pending: A
       </tbody></table></div>` : ''}
   </section>` : ''}
 
+  ${actor.memberships.some((m) => isActiveMembership(m) && !m.is_operator_org && m.permissions.includes('rfq.create'))
+    ? html`<div class="actions section"><a class="btn gold" href="/rfqs/new">New request for quotation</a><span class="small muted">Private: only the companies you invite see it.</span></div>` : ''}
   <section aria-labelledby="cases" class="section"><h2 id="cases">Assigned cases</h2>
     ${!anyActive ? html`<p class="note copper">You have no active membership, so no company or case records are available.</p>` : ''}
     ${cases.length ? html`<div class="cards">${cases.map((c) => c.scope === 'case' ? html`<a class="card" href="/cases/${c.id}" style="text-decoration:none;color:inherit">
         <p class="eyebrow">${c.id} · ${c.roleLabel}</p><h3>${c.title}</h3>
         <p><span class="pill pending">${c.status}</span></p>
-        <p class="small"><strong>Responsible:</strong> ${c.responsible}<br><strong>Next action:</strong> ${c.nextAction}</p>
+        <p class="small"><strong>Responsible:</strong> ${c.responsible}<br><strong>Next action:</strong> ${c.nextAction}${c.replyDeadline ? html`<br><strong>Replies due:</strong> ${fmtDate(c.replyDeadline)}` : ''}</p>
         <span style="color:var(--link);font-weight:600">Open case →</span></a>`
       : html`<a class="card" href="/cases/${c.id}" style="text-decoration:none;color:inherit"><p class="eyebrow">${c.id} · ${c.roleLabel}</p><h3>${c.title}</h3>
         <p class="small">Introduction and acknowledgement only. No prices, files or settlement.</p><span style="color:var(--link);font-weight:600">Open introduction →</span></a>`)}</div>`
       : anyActive ? html`<p class="muted">No cases are assigned to you yet.</p>` : ''}
   </section>
-  <p class="small muted section">Later milestones add the Marketplace (RFQs, offers, corrections and award), the cargo dossier, settlement and JARVIS.</p>`;
+  <p class="small muted section">Later milestones add the cargo dossier (contract signatures, delivery, invoice and payment matching) and JARVIS.</p>`;
 }
 
-export function casePage(view: any): Raw {
+export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw {
   if (view.scope === 'introduction') {
     const i = view.introduction;
     return html`<p class="eyebrow">${view.id} · ${view.roleLabel}</p><h1>Introduction record</h1>
@@ -270,9 +273,9 @@ export function casePage(view: any): Raw {
     </div>
     ${t ? html`<div class="metrics" aria-label="Key figures">
       <div><div class="k">Cargo quantity</div><div class="value">${fmtNumber(t.quantity)} t</div></div>
-      <div><div class="k">Delivered price</div><div class="value">${t.quotedPrice ? `$${fmtNumber(t.quotedPrice)}/t` : '—'}</div></div>
+      <div><div class="k">${view.role === 'supplier' || view.role === 'seller_finance' ? 'Your price' : view.award ? 'Awarded price' : 'Latest offer price'}</div><div class="value">${t.quotedPrice ? `$${fmtNumber(t.quotedPrice)}/t` : '—'}</div></div>
       <div><div class="k">Cargo value</div><div class="value">${t.quotedPrice ? `$${fmtNumber(Number(t.quantity) * Number(t.quotedPrice))}` : '—'}</div></div>
-      <div><div class="k">Offer revision</div><div class="value">${t.offerRevision ?? '—'}</div></div>
+      <div><div class="k">${view.award ? 'Selected revision' : 'Offer revision'}</div><div class="value">${t.offerRevision ?? '—'}</div></div>
     </div>` : ''}
     <div class="desk-body">
       <div class="box">
@@ -281,8 +284,9 @@ export function casePage(view: any): Raw {
         <div class="label">Next action</div>
         <h3 style="margin-top:4px">${view.nextAction.title}</h3>
         <p>${view.nextAction.detail}</p>
-        ${view.nextAction.button ? html`<button class="btn gold" type="button" disabled aria-describedby="m2-note">${view.nextAction.button}</button>
-        <p id="m2-note" class="small" style="color:var(--desk-soft);margin-top:8px">This action belongs to milestone 2 (RFQs, offers and corrections) and is not built yet.</p>` : ''}
+        ${view.nextAction.button && view.nextAction.href ? html`<a class="btn gold" href="${view.nextAction.href}">${view.nextAction.button}</a>` : ''}
+        ${view.nextAction.button && view.nextAction.milestone ? html`<button class="btn gold" type="button" disabled aria-describedby="m3-note">${view.nextAction.button}</button>
+        <p id="m3-note" class="small" style="color:var(--desk-soft);margin-top:8px">Contract signatures belong to milestone 3 and are not built yet.</p>` : ''}
       </div>
       <div class="box">
         <h3>Cargo record</h3>
@@ -310,6 +314,7 @@ export function casePage(view: any): Raw {
       ${view.history.map((h: any) => html`<li><time>${fmtDateTime(h.at)} · ${h.actor_label}</time>${h.details?.message ?? h.action}${h.new_status ? html` <span class="small" style="color:var(--desk-soft)">→ ${h.new_status}</span>` : ''}</li>`)}
     </ol></div></div>` : ''}
   </section>
+  ${actor ? quotingSection(view, actor, extras) : ''}
   <p class="small muted section"><span class="sim">Fictional</span> All people, companies, prices and dates in ${view.id} are fictional. Nothing here is a real price, signature or payment.</p>`;
 }
 

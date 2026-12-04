@@ -18,10 +18,12 @@ export const EMAILS = {
   eva: 'eva.noor@tideagency.example',
   tom: 'tom.ash@deltafuels.example', // revoked member (fictional test data)
   sofia: 'sofia.park@granitebay.example', // unrelated company (fictional test data)
+  ines: 'ines.duarte@saltmarsh.example', // rival supplier, Saltmarsh Energy (fictional test data, milestone 2)
 } as const;
 
-export const ORG_IDS = { dgt: 'org_dgt', delta: 'org_delta', northQuay: 'org_northquay', tide: 'org_tide', granite: 'org_granite' } as const;
-export const DOC_IDS = { rfq: 'doc_rfq', offerV1: 'doc_offer_v1' } as const;
+export const ORG_IDS = { dgt: 'org_dgt', delta: 'org_delta', northQuay: 'org_northquay', tide: 'org_tide', granite: 'org_granite', saltmarsh: 'org_saltmarsh' } as const;
+export const DOC_IDS = { rfq: 'doc_rfq', offerV1: 'doc_offer_v1', saltmarshOfferV1: 'doc_saltmarsh_offer_v1', saltmarshSpecV1: 'doc_saltmarsh_spec_v1' } as const;
+export const OFFER_IDS = { northQuay: 'off_027_northquay', saltmarsh: 'off_027_saltmarsh' } as const;
 
 export interface TestApp {
   app: FastifyInstance;
@@ -30,13 +32,14 @@ export interface TestApp {
   close(): Promise<void>;
 }
 
-export async function startTestApp(): Promise<TestApp> {
+/** `today` fixes the app's date (YYYY-MM-DD) for offer validity and deadline tests. */
+export async function startTestApp(opts: { today?: string } = {}): Promise<TestApp> {
   const url = process.env.TEST_DATABASE_URL;
   const db = url ? await openPostgres(url) : await openPglite();
   if (url) await dropAll(db);
   await migrate(db);
   await seed(db, PASSWORD);
-  const config = readConfig({ SEED_PASSWORD: PASSWORD, DEV_PREVIEW: 'true' } as any);
+  const config = readConfig({ SEED_PASSWORD: PASSWORD, DEV_PREVIEW: 'true', ...(opts.today ? { DGT_TODAY: opts.today } : {}) } as any);
   const app = await buildServer({ db, config });
   await app.ready();
   return { app, db, databaseLabel: url ? 'PostgreSQL (TEST_DATABASE_URL)' : db.label, close: async () => { await app.close(); await db.close(); } };

@@ -6,22 +6,26 @@ import { forbidden, unauthenticated } from './security.js';
 export type CaseRole = 'buyer' | 'supplier' | 'seller_finance' | 'broker' | 'operator';
 
 /** Default case permissions per case role. Stored per assignment, so an individual can differ. */
+const VIEW = ['case.view', 'case.terms.view', 'case.history.view', 'case.documents.download', 'case.export', 'introduction.view'];
 export const CASE_ROLE_PERMISSIONS: Record<Exclude<CaseRole, 'operator'>, string[]> = {
-  buyer: ['case.view', 'case.terms.view', 'case.history.view', 'case.documents.download', 'case.export', 'introduction.view'],
-  supplier: ['case.view', 'case.terms.view', 'case.history.view', 'case.documents.download', 'case.export', 'introduction.view'],
-  seller_finance: ['case.view', 'case.terms.view', 'case.history.view', 'case.documents.download', 'case.export', 'introduction.view'],
+  // Milestone 2: the buyer invites suppliers, returns offers for correction and selects one revision.
+  buyer: [...VIEW, 'offer.view', 'rfq.invite', 'offer.request_correction', 'offer.select'],
+  // The supplier submits and revises (or withdraws) its own company's offer only.
+  supplier: [...VIEW, 'offer.view', 'offer.submit', 'offer.withdraw'],
+  // Seller finance sees its own company's offer, but does not submit or select (milestone 3: invoicing).
+  seller_finance: [...VIEW, 'offer.view'],
   // Introduction-only broker: no quote, contract, invoice, payment or attachment access.
   broker: ['introduction.view'],
 };
 
-export const ALL_CASE_PERMISSIONS = [
-  'case.view', 'case.terms.view', 'case.history.view', 'case.documents.download', 'case.export', 'introduction.view',
-];
+/** The operator views everything on a case but takes no buyer or supplier decision. */
+export const ALL_CASE_PERMISSIONS = [...VIEW, 'offer.view'];
 
 /** Company-level permissions of a membership. */
-export const MEMBERSHIP_PERMISSIONS = ['company.view', 'company.edit', 'company.members.view'] as const;
+export const MEMBERSHIP_PERMISSIONS = ['company.view', 'company.edit', 'company.members.view', 'rfq.create'] as const;
 export const DEFAULT_MEMBER_PERMISSIONS = ['company.view', 'company.members.view'];
-export const COMPANY_ADMIN_PERMISSIONS = ['company.view', 'company.edit', 'company.members.view'];
+// Company admins may also issue requests for quotation for their company (milestone 2).
+export const COMPANY_ADMIN_PERMISSIONS = ['company.view', 'company.edit', 'company.members.view', 'rfq.create'];
 
 /** Operator (platform) permissions. Only valid with an active membership in the operator company. */
 export const OPERATOR_PERMISSIONS = [

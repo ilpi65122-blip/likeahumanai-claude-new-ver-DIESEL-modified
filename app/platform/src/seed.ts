@@ -4,6 +4,7 @@
 import type { Db, Queryable } from './db.js';
 import { CASE_ROLE_PERMISSIONS, COMPANY_ADMIN_PERMISSIONS, DEFAULT_MEMBER_PERMISSIONS, OPERATOR_PERMISSIONS } from './authz.js';
 import { hashPassword, newToken, sha256 } from './security.js';
+import { sampleSpecificationPdf } from './samplePdf.js';
 
 export const CASE_ID = 'DGT-2027-027';
 
@@ -15,6 +16,7 @@ export const SEED_ACCOUNTS = [
   { id: 'usr_eva', name: 'Eva Noor', email: 'eva.noor@tideagency.example', org: 'org_tide', title: 'Introducing broker', role: 'broker', source: 'CLAUDE.md' },
   { id: 'usr_tom', name: 'Tom Ash', email: 'tom.ash@deltafuels.example', org: 'org_delta', title: 'Trading assistant', role: 'revoked member', source: 'fictional test data' },
   { id: 'usr_sofia', name: 'Sofia Park', email: 'sofia.park@granitebay.example', org: 'org_granite', title: 'Trader', role: 'unrelated company', source: 'fictional test data' },
+  { id: 'usr_ines', name: 'Ines Duarte', email: 'ines.duarte@saltmarsh.example', org: 'org_saltmarsh', title: 'Supplier', role: 'rival supplier', source: 'fictional test data (milestone 2)' },
 ] as const;
 
 const ORGS = [
@@ -23,6 +25,7 @@ const ORGS = [
   { id: 'org_northquay', name: 'North Quay', country: 'United Kingdom', reg: 'FICT-UK-2002', op: false },
   { id: 'org_tide', name: 'Tide Agency', country: 'Belgium', reg: 'FICT-BE-3003', op: false },
   { id: 'org_granite', name: 'Granite Bay Petroleum', country: 'Norway', reg: 'FICT-NO-4004', op: false },
+  { id: 'org_saltmarsh', name: 'Saltmarsh Energy', country: 'Portugal', reg: 'FICT-PT-6006', op: false },
 ];
 
 const at = (d: string) => new Date(d).toISOString();
@@ -37,7 +40,7 @@ export async function seed(db: Db, password: string): Promise<{ pendingApplicati
     for (const u of SEED_ACCOUNTS) {
       const platform = u.role === 'operator' ? OPERATOR_PERMISSIONS : [];
       await q.query(`INSERT INTO users (id, full_name, email, password_hash, platform_permissions) VALUES ($1, $2, $3, $4, $5)`, [u.id, u.name, u.email, hash, platform]);
-      const perms = ['usr_mara', 'usr_leon', 'usr_eva', 'usr_sofia'].includes(u.id) ? COMPANY_ADMIN_PERMISSIONS : DEFAULT_MEMBER_PERMISSIONS;
+      const perms = ['usr_mara', 'usr_leon', 'usr_eva', 'usr_sofia', 'usr_ines'].includes(u.id) ? COMPANY_ADMIN_PERMISSIONS : DEFAULT_MEMBER_PERMISSIONS;
       await q.query(`INSERT INTO memberships (id, user_id, organization_id, job_title, permissions, status) VALUES ($1, $2, $3, $4, $5, 'active')`, [`mem_${u.id.slice(4)}`, u.id, u.org, u.title, perms]);
     }
 
@@ -86,8 +89,11 @@ export async function seed(db: Db, password: string): Promise<{ pendingApplicati
       version++;
       await q.query(`INSERT INTO audit_log (at, actor_user_id, actor_label, entity_type, entity_id, action, prior_status, new_status, case_id, case_version, details)
                      VALUES ($1, $2, $3, 'case', $4, $5, $6, $7, $4, $8, $9)`,
-        [at(when), uid, label, CASE_ID, action, prior, next, version, JSON.stringify({ message, fictional: true })]);
+        [at(when), uid, label, CASE_ID, action, prior, next, version,
+          JSON.stringify({ message, fictional: true, ...(action === 'offer_submitted' ? { offer_organization_id: 'org_northquay', offer_id: 'off_027_northquay', revision: 1 } : {}) })]);
     }
+
+    await seedMilestone2(q);
 
     // Revoked member (fictional test data): Iris revoked Tom Ash's Delta Fuels membership.
     await q.query(`UPDATE memberships SET status = 'revoked', status_reason = 'Left Delta Fuels (fictional test data).' WHERE id = 'mem_tom'`);
@@ -113,6 +119,59 @@ export async function seed(db: Db, password: string): Promise<{ pendingApplicati
       ['Dear Noah Lind,\n\nDiesel Global Trading received the application for Kestrel Bunker Supply. Use your private status link to follow the review.\n\nDGT operations (local preview, not sent)', `/apply/status/${pendingToken}`]);
   });
   return { pendingApplicationPath: `/apply/status/${pendingToken}` };
+}
+
+/**
+ * Milestone 2 records for DGT-2027-027: the RFQ, the invitations, North Quay's offer v1 (no specification sheet) and a
+ * rival offer from Saltmarsh Energy (fictional test data, so two real offers can be compared). Safe to run twice:
+ * it does nothing if the RFQ exists. Also runs on start-up for a database created by milestone 1.
+ */
+export async function seedMilestone2(q: Queryable): Promise<boolean> {
+  if ((await q.query(`SELECT 1 FROM rfqs WHERE case_id = $1`, [CASE_ID])).rows.length) return false;
+  if (!(await q.query(`SELECT 1 FROM cases WHERE id = $1`, [CASE_ID])).rows.length) return false;
+  const roles = ['buyer', 'supplier', 'seller_finance'];
+  // The rival supplier company and person (fictional test data). Skipped if a database already has the name.
+  const hasRival = (await q.query(`SELECT 1 FROM organizations WHERE id = 'org_saltmarsh'`)).rows.length > 0;
+  if (!hasRival && !(await q.query(`SELECT 1 FROM organizations WHERE lower(name) = 'saltmarsh energy'`)).rows.length) {
+    const hash = (await q.query<{ password_hash: string }>(`SELECT password_hash FROM users WHERE id = 'usr_leon'`)).rows[0].password_hash;
+    await q.query(`INSERT INTO organizations (id, name, country, registration_no, is_operator, status) VALUES ('org_saltmarsh', 'Saltmarsh Energy', 'Portugal', 'FICT-PT-6006', false, 'approved')`);
+    await q.query(`INSERT INTO users (id, full_name, email, password_hash) VALUES ('usr_ines', 'Ines Duarte', 'ines.duarte@saltmarsh.example', $1) ON CONFLICT (id) DO NOTHING`, [hash]);
+    await q.query(`INSERT INTO memberships (id, user_id, organization_id, job_title, permissions, status) VALUES ('mem_ines', 'usr_ines', 'org_saltmarsh', 'Supplier', $1, 'active')`, [COMPANY_ADMIN_PERMISSIONS]);
+  }
+  const rival = (await q.query(`SELECT 1 FROM memberships WHERE id = 'mem_ines'`)).rows.length > 0;
+
+  await q.query(`INSERT INTO rfqs (id, case_id, buyer_organization_id, created_by, product, quantity_t, destination, window_from, window_to, reply_deadline, notes, status, document_id, created_at)
+                 VALUES ('rfq_027', $1, 'org_delta', 'usr_mara', 'Diesel · sulfur ≤10 ppm. A complete agreed specification sheet is required.', 25000, 'Rotterdam',
+                         '2027-03-10', '2027-03-15', '2027-01-15', 'Delivered price including freight. Attach the complete product specification sheet.', 'open', 'doc_rfq', $2)`,
+    [CASE_ID, at('2026-11-23T11:00:00Z')]);
+  await q.query(`INSERT INTO rfq_invitations (id, rfq_id, organization_id, invited_user_id, invited_by, created_at) VALUES ('rinv_027_northquay', 'rfq_027', 'org_northquay', 'usr_leon', 'usr_mara', $1)`, [at('2026-11-23T11:05:00Z')]);
+  await q.query(`INSERT INTO offers (id, rfq_id, case_id, organization_id, status, current_revision, created_at) VALUES ('off_027_northquay', 'rfq_027', $1, 'org_northquay', 'under_review', 1, $2)`,
+    [CASE_ID, at('2026-11-27T15:20:00Z')]);
+  await q.query(`INSERT INTO offer_revisions (id, offer_id, revision, price, currency, delivery_basis, freight, valid_until, payment_terms, specification, spec_document_id, offer_document_id, submitted_by, submitted_at)
+                 VALUES ('rev_027_northquay_1', 'off_027_northquay', 1, 710, 'USD', 'Delivered Rotterdam', 'included', '2027-01-31', 'Payment 30 days after delivery against invoice',
+                         'Diesel, maximum sulfur 10 ppm. Full specification sheet to follow.', NULL, 'doc_offer_v1', 'usr_leon', $1)`, [at('2026-11-27T15:20:00Z')]);
+
+  if (rival) {
+    await q.query(`INSERT INTO case_assignments (id, case_id, user_id, organization_id, case_role, permissions, status) VALUES ('asg_ines', $1, 'usr_ines', 'org_saltmarsh', 'supplier', $2, 'active')
+                   ON CONFLICT (case_id, user_id) DO NOTHING`, [CASE_ID, CASE_ROLE_PERMISSIONS.supplier]);
+    await q.query(`INSERT INTO rfq_invitations (id, rfq_id, organization_id, invited_user_id, invited_by, created_at) VALUES ('rinv_027_saltmarsh', 'rfq_027', 'org_saltmarsh', 'usr_ines', 'usr_mara', $1)`, [at('2026-11-23T11:10:00Z')]);
+    const spec = sampleSpecificationPdf();
+    const offer = `OFFER ${CASE_ID} v1 - Saltmarsh Energy (FICTIONAL TEST DATA)\n\nSupplier: Saltmarsh Energy (Ines Duarte)\nPrice: USD 724/t including freight\nDelivery basis: Delivered Rotterdam\nValid until: 2027-01-20\nPayment terms: Payment 15 days after delivery\nSpecification sheet: ATTACHED\n\nAll people, companies, terms and dates are fictional.\n`;
+    await q.query(`INSERT INTO documents (id, case_id, title, version, filename, mime_type, content, access_roles, owner_organization_id, uploaded_by) VALUES
+      ('doc_saltmarsh_offer_v1', $1, 'Saltmarsh Energy offer v1', 1, 'DGT-2027-027-org_saltmarsh-offer-v1.txt', 'text/plain; charset=utf-8', $2, $4, 'org_saltmarsh', 'usr_ines'),
+      ('doc_saltmarsh_spec_v1', $1, 'Saltmarsh Energy specification sheet (v1)', 1, 'DGT-2027-027-org_saltmarsh-specification-v1.pdf', 'application/pdf', $3, $4, 'org_saltmarsh', 'usr_ines')`,
+      [CASE_ID, Buffer.from(offer), spec, roles]);
+    await q.query(`INSERT INTO offers (id, rfq_id, case_id, organization_id, status, current_revision, created_at) VALUES ('off_027_saltmarsh', 'rfq_027', $1, 'org_saltmarsh', 'under_review', 1, $2)`,
+      [CASE_ID, at('2026-11-28T09:40:00Z')]);
+    await q.query(`INSERT INTO offer_revisions (id, offer_id, revision, price, currency, delivery_basis, freight, valid_until, payment_terms, specification, spec_document_id, offer_document_id, submitted_by, submitted_at)
+                   VALUES ('rev_027_saltmarsh_1', 'off_027_saltmarsh', 1, 724, 'USD', 'Delivered Rotterdam', 'included', '2027-01-20', 'Payment 15 days after delivery',
+                           'Diesel, maximum sulfur 10 ppm, sheet attached (fictional test data).', 'doc_saltmarsh_spec_v1', 'doc_saltmarsh_offer_v1', 'usr_ines', $1)`, [at('2026-11-28T09:40:00Z')]);
+    const v = (await q.query<{ version: number }>(`SELECT version FROM cases WHERE id = $1`, [CASE_ID])).rows[0].version;
+    await q.query(`INSERT INTO audit_log (at, actor_user_id, actor_label, entity_type, entity_id, action, prior_status, new_status, case_id, case_version, details)
+                   VALUES ($1, 'usr_ines', 'Ines Duarte · Saltmarsh Energy', 'case', $2, 'offer_submitted', 'Offer under review', 'Offer under review', $2, $3, $4)`,
+      [at('2026-11-28T09:40:00Z'), CASE_ID, v, JSON.stringify({ message: 'Saltmarsh Energy submitted v1 with the specification sheet (fictional test data).', fictional: true, offer_organization_id: 'org_saltmarsh', offer_id: 'off_027_saltmarsh', revision: 1 })]);
+  }
+  return true;
 }
 
 export async function isSeeded(q: Queryable): Promise<boolean> {

@@ -2,7 +2,7 @@
 import { loadEnvFile, readConfig } from './config.js';
 import { migrate } from './db.js';
 import { openDatabase } from './open.js';
-import { isSeeded, seed } from './seed.js';
+import { isSeeded, seed, seedMilestone2 } from './seed.js';
 import { buildServer } from './server.js';
 import { accountsTable } from './accounts.js';
 
@@ -13,6 +13,8 @@ await migrate(db);
 if (!(await isSeeded(db))) {
   await seed(db, config.seedPassword);
   console.log('Seeded the fictional sample data (case DGT-2027-027).');
+} else if (await db.tx((q) => seedMilestone2(q))) {
+  console.log('Added the milestone 2 sample records (RFQ and offers on DGT-2027-027).');
 }
 const app = await buildServer({ db, config });
 await app.listen({ port: config.port, host: config.host });

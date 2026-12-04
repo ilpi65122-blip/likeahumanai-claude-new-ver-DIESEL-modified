@@ -8,6 +8,8 @@ import * as apps from '../services/applications.js';
 import * as invs from '../services/invitations.js';
 import * as orgs from '../services/organizations.js';
 import * as cases from '../services/cases.js';
+import * as rfq from '../services/rfq.js';
+import { todayOf } from '../config.js';
 import { listAudit, listOutbox } from '../services/audit.js';
 import { notFound } from '../security.js';
 
@@ -88,15 +90,30 @@ export async function apiRoutes(api: FastifyInstance, { db, config }: AppContext
 
   /* Partner: cases */
   api.get('/cases', async (req) => ({ cases: await cases.listMyCases(db, req.actor) }));
-  api.get<{ Params: { id: string } }>('/cases/:id', async (req) => cases.getCase(db, req.actor, req.params.id));
+  api.get<{ Params: { id: string } }>('/cases/:id', async (req) => cases.getCase(db, req.actor, req.params.id, todayOf(config)));
   api.get<{ Params: { id: string } }>('/cases/:id/export.csv', async (req, reply) => {
-    const body = await cases.exportCase(db, req.actor, req.params.id);
+    const body = await cases.exportCase(db, req.actor, req.params.id, todayOf(config));
     return reply.type('text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${req.params.id}-summary.csv"`).send(body);
   });
   api.get<{ Params: { id: string; docId: string } }>('/cases/:id/documents/:docId', async (req, reply) => {
     const d = await cases.downloadDocument(db, req.actor, req.params.id, req.params.docId);
     return reply.type(d.mimeType).header('Content-Disposition', `attachment; filename="${d.filename}"`).send(d.content);
   });
+
+  /* Milestone 2: RFQs, offers, corrections and award */
+  type CaseP = { Params: { id: string } };
+  type OfferP = { Params: { id: string; offerId: string } };
+  const big = { bodyLimit: 8 * 1024 * 1024 }; // JSON offers may carry a base64 specification sheet (PDF ≤ 5 MB)
+  api.post('/rfqs', async (req, reply) => reply.code(201).send(await rfq.createRfq(db, req.actor, req.body, todayOf(config))));
+  api.get<CaseP>('/cases/:id/rfq/directory', async (req) => rfq.supplierDirectory(db, req.actor, req.params.id));
+  api.post<CaseP>('/cases/:id/rfq/invitations', async (req, reply) => reply.code(201).send(await rfq.inviteSupplier(db, req.actor, req.params.id, req.body, todayOf(config))));
+  api.get<OfferP>('/cases/:id/offers/:offerId', async (req) => rfq.getOffer(db, req.actor, req.params.id, req.params.offerId, todayOf(config)));
+  api.post<CaseP>('/cases/:id/offers', big, async (req, reply) => reply.code(201).send(await rfq.submitOffer(db, req.actor, req.params.id, req.body, todayOf(config))));
+  api.post<OfferP>('/cases/:id/offers/:offerId/revisions', big, async (req, reply) =>
+    reply.code(201).send(await rfq.reviseOffer(db, req.actor, req.params.id, req.params.offerId, req.body, todayOf(config))));
+  api.post<OfferP>('/cases/:id/offers/:offerId/correction', async (req) => rfq.requestCorrection(db, req.actor, req.params.id, req.params.offerId, req.body));
+  api.post<OfferP>('/cases/:id/offers/:offerId/withdraw', async (req) => rfq.withdrawOffer(db, req.actor, req.params.id, req.params.offerId, req.body));
+  api.post<CaseP>('/cases/:id/award', async (req) => rfq.selectRevision(db, req.actor, req.params.id, req.body, todayOf(config)));
 
   /* Local message preview (development only, this computer only). */
   api.get('/dev/outbox', async (req) => {

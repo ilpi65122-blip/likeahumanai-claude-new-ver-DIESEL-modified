@@ -8,6 +8,11 @@ import * as apps from '../services/applications.js';
 import * as invs from '../services/invitations.js';
 import * as orgs from '../services/organizations.js';
 import * as cases from '../services/cases.js';
+import * as rfq from '../services/rfq.js';
+import { todayOf } from '../config.js';
+import { formFields } from '../server.js';
+import { newRfqPage, offerPage, type CaseExtras } from '../views/rfq.js';
+import { isActiveMembership } from '../authz.js';
 import { listAudit, listOutbox } from '../services/audit.js';
 import { HttpError, notFound } from '../security.js';
 import { page } from '../views/layout.js';
@@ -23,6 +28,13 @@ const NOTICES: Record<string, string> = {
   saved: 'Saved.',
   welcome: 'Invitation accepted. Welcome to the DGT workspace.',
   inv_revoked: 'Invitation revoked.',
+  rfq_issued: 'Private request issued. Invite the suppliers who should quote.',
+  invited: 'Supplier invited. The invitation is in the local message preview (not sent).',
+  offer_submitted: 'Offer submitted. Only the buyer sees it.',
+  offer_revised: 'Revised offer submitted. The earlier revision is kept unchanged.',
+  correction: 'Correction requested. The revision is kept and the supplier is assigned the correction.',
+  withdrawn: 'Offer withdrawn.',
+  selected: 'Revision selected. The award is locked to it and the request is closed.',
 };
 
 export async function pageRoutes(app: FastifyInstance, { db, config }: AppContext) {
@@ -135,14 +147,71 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
     return send(req, reply, 'Trade desk', v.deskPage(actor, myCases, operatorData), { current: '/desk' });
   });
 
+  const today = () => todayOf(config);
+  const caseView = async (actor: Actor, caseId: string, extras: CaseExtras = {}) => {
+    const view: any = await cases.getCase(db, actor, caseId, today());
+    const directory = view.rfq && view.permissions?.includes('rfq.invite') && view.rfq.status === 'open'
+      ? await rfq.supplierDirectory(db, actor, caseId) : null;
+    return v.casePage(view, actor, { ...extras, directory });
+  };
   app.get<{ Params: { id: string } }>('/cases/:id', async (req, reply) => {
-    if (!signedIn(req, reply)) return reply;
-    const view = await cases.getCase(db, req.actor, req.params.id);
-    return send(req, reply, `Case ${req.params.id}`, v.casePage(view));
+    const actor = signedIn(req, reply);
+    if (!actor) return reply;
+    return send(req, reply, `Case ${req.params.id}`, await caseView(actor, req.params.id));
+  });
+
+  /* Milestone 2: RFQs, offers, corrections and award. Same services and checks as the API. */
+  const rfqCompany = (actor: Actor) => actor.memberships.find((m) => isActiveMembership(m) && !m.is_operator_org && m.permissions.includes('rfq.create'));
+  app.get('/rfqs/new', async (req, reply) => {
+    const actor = signedIn(req, reply);
+    if (!actor) return reply;
+    const m = rfqCompany(actor);
+    if (!m) throw new HttpError(403, 'Only a company admin with an active membership may issue a request for quotation.', 'forbidden');
+    return send(req, reply, 'New request for quotation', newRfqPage(actor, m.organization_name), { current: '/desk' });
+  });
+  app.post('/rfqs', async (req, reply) => {
+    const actor = requireActor(req.actor);
+    try {
+      const r = await rfq.createRfq(db, actor, req.body, today());
+      return reply.redirect(`/cases/${r.caseId}?notice=rfq_issued#invite`, 303);
+    } catch (e) {
+      if (!isValidation(e)) throw e;
+      return send(req, reply, 'New request for quotation', newRfqPage(actor, rfqCompany(actor)?.organization_name ?? '', req.body as any, e.fields, e.message), { status: e.status });
+    }
+  });
+  /** Runs a case action; on a validation error or conflict, shows the case again with the message next to the form. */
+  const caseAction = async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply, form: string,
+    run: (actor: Actor, body: Record<string, unknown>) => Promise<unknown>, notice: string, anchor: string) => {
+    const actor = requireActor(req.actor);
+    const body = req.isMultipart() ? await formFields(req.body) : ((req.body ?? {}) as Record<string, unknown>);
+    try {
+      await run(actor, body);
+      return reply.redirect(`/cases/${req.params.id}?notice=${notice}${anchor}`, 303);
+    } catch (e) {
+      if (!isValidation(e)) throw e;
+      const { specification_file, _csrf, ...values } = body;
+      return send(req, reply, `Case ${req.params.id}`, await caseView(actor, req.params.id, { errors: e.fields, values, message: e.message, form }), { status: e.status });
+    }
+  };
+  type OP = { Params: { id: string; offerId: string } };
+  app.post<{ Params: { id: string } }>('/cases/:id/rfq/invitations', async (req, reply) => caseAction(req, reply, 'invite', (a, b) => {
+    const [organization_id, user_id] = String(b.invitee ?? '').split('|');
+    return rfq.inviteSupplier(db, a, req.params.id, { ...b, organization_id, user_id }, today());
+  }, 'invited', '#rfq'));
+  app.post<{ Params: { id: string } }>('/cases/:id/offers', async (req, reply) => caseAction(req, reply, 'offer', (a, b) => rfq.submitOffer(db, a, req.params.id, b, today()), 'offer_submitted', '#your-offer'));
+  app.post<OP>('/cases/:id/offers/:offerId/revisions', async (req, reply) => caseAction(req, reply, 'offer', (a, b) => rfq.reviseOffer(db, a, req.params.id, req.params.offerId, b, today()), 'offer_revised', '#your-offer'));
+  app.post<OP>('/cases/:id/offers/:offerId/correction', async (req, reply) => caseAction(req, reply, `correction:${req.params.offerId}`, (a, b) => rfq.requestCorrection(db, a, req.params.id, req.params.offerId, b), 'correction', '#offers'));
+  app.post<OP>('/cases/:id/offers/:offerId/withdraw', async (req, reply) => caseAction(req, reply, 'withdraw', (a, b) => rfq.withdrawOffer(db, a, req.params.id, req.params.offerId, b), 'withdrawn', '#your-offer'));
+  app.post<{ Params: { id: string } }>('/cases/:id/award', async (req, reply) => caseAction(req, reply, 'award', (a, b) => rfq.selectRevision(db, a, req.params.id, b, today()), 'selected', ''));
+  app.get<OP>('/cases/:id/offers/:offerId', async (req, reply) => {
+    const actor = signedIn(req, reply);
+    if (!actor) return reply;
+    const r = await rfq.getOffer(db, actor, req.params.id, req.params.offerId, today());
+    return send(req, reply, `${r.offer.company} offer`, offerPage(actor, r));
   });
   app.get<{ Params: { id: string } }>('/cases/:id/export.csv', async (req, reply) => {
     if (!signedIn(req, reply)) return reply;
-    const body = await cases.exportCase(db, req.actor, req.params.id);
+    const body = await cases.exportCase(db, req.actor, req.params.id, todayOf(config));
     return reply.type('text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${req.params.id}-summary.csv"`).send(body);
   });
   app.get<{ Params: { id: string; docId: string } }>('/cases/:id/documents/:docId', async (req, reply) => {

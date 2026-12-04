@@ -2,6 +2,7 @@
 import type { Queryable } from '../db.js';
 import { CASE_ROLE_LABELS, getCaseAccess, isOperator, requireActor, requireCasePermission, type Actor, type CaseAccess } from '../authz.js';
 import { forbidden, notFound } from '../security.js';
+import { offersFor, sellerHeadline } from './rfq.js';
 
 export interface CaseRow {
   id: string; title: string; status: string; version: number; responsible_label: string;
@@ -13,17 +14,25 @@ export interface CaseRow {
 }
 
 const SELLER_SIDE = new Set(['supplier', 'seller_finance']);
+const isSellerSide = (access: CaseAccess) => SELLER_SIDE.has(access.role);
 
-/** A supplier-side user from another company than the offer's: sees the RFQ and its own submissions only, never a rival quote. */
-export function isRivalSeller(access: CaseAccess, c: Pick<CaseRow, 'offer_organization_id'>): boolean {
-  return SELLER_SIDE.has(access.role) && !!c.offer_organization_id && c.offer_organization_id !== access.organizationId;
+/**
+ * What the signed-in user sees as the case status, responsible person and next action.
+ * Buyer and operator: the case record. Supplier side: its own offer only, never a rival's (milestone 2).
+ */
+async function headline(q: Queryable, access: CaseAccess, c: CaseRow) {
+  if (isSellerSide(access)) return sellerHeadline(q, access, c);
+  const href = c.next_action_button === 'Invite a supplier' ? '#invite' : ['Review the offers', 'Request missing specification'].includes(c.next_action_button) ? '#offers' : '';
+  const milestone = ['Sign the contract'].includes(c.next_action_button) ? 3 : undefined;
+  return {
+    status: c.status, responsible: c.responsible_label,
+    nextAction: {
+      title: c.next_action_title, detail: c.next_action_detail,
+      // The operator views the case but takes no buyer decision.
+      button: access.role === 'operator' ? '' : c.next_action_button, href, ...(milestone ? { milestone } : {}),
+    },
+  };
 }
-
-const RIVAL_NEXT_ACTION = {
-  title: 'Waiting for the buyer',
-  detail: 'Delta Fuels issued this private request for quotation. Your company has no submission on this case yet. Submitting offers arrives in milestone 2.',
-  button: '',
-};
 
 export async function listMyCases(q: Queryable, actor: Actor | null) {
   const a = requireActor(actor);
@@ -39,9 +48,12 @@ export async function listMyCases(q: Queryable, actor: Actor | null) {
     if (!access) continue;
     const c = (await q.query<CaseRow>(`SELECT * FROM cases WHERE id = $1`, [id])).rows[0];
     if (access.permissions.includes('case.view')) {
+      const h = await headline(q, access, c);
+      const deadline = (await q.query<{ reply_deadline: string; status: string }>(`SELECT reply_deadline, status FROM rfqs WHERE case_id = $1`, [id])).rows[0];
       out.push({
         id: c.id, title: c.title, role: access.role, roleLabel: CASE_ROLE_LABELS[access.role], scope: 'case' as const,
-        status: c.status, responsible: c.responsible_label, nextAction: isRivalSeller(access, c) ? RIVAL_NEXT_ACTION.title : c.next_action_title,
+        status: h.status, responsible: h.responsible, nextAction: h.nextAction.title,
+        replyDeadline: deadline && deadline.status === 'open' ? new Date(deadline.reply_deadline).toISOString().slice(0, 10) : null,
       });
     } else if (access.permissions.includes('introduction.view')) {
       out.push({ id: c.id, title: 'Introduction record', role: access.role, roleLabel: CASE_ROLE_LABELS[access.role], scope: 'introduction' as const });
@@ -96,19 +108,35 @@ function mayOpenDocument(access: CaseAccess, d: { access_roles: string[]; owner_
   return true;
 }
 
-async function history(q: Queryable, caseId: string, hideActorsOfOrg?: string) {
+/**
+ * Case history. A supplier-side company sees general entries, entries about its own offer and entries made by its own
+ * people, never an entry about another company's offer or made by another supplier-side company.
+ */
+async function history(q: Queryable, caseId: string, sellerOrg?: string) {
   const { rows } = await q.query(
     `SELECT a.at, a.actor_label, a.action, a.prior_status, a.new_status, a.reason, a.case_version, a.details FROM audit_log a
       WHERE a.case_id = $1 AND a.entity_type = 'case'
-        AND ($2::text IS NULL OR NOT EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = a.actor_user_id AND m.organization_id = $2::text))
+        AND ($2::text IS NULL
+             OR a.details->>'offer_organization_id' = $2::text
+             OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = a.actor_user_id AND m.organization_id = $2::text)
+             OR (a.details->>'offer_organization_id' IS NULL
+                 AND NOT EXISTS (SELECT 1 FROM case_assignments ca WHERE ca.case_id = a.case_id AND ca.user_id = a.actor_user_id
+                                  AND ca.case_role IN ('supplier', 'seller_finance') AND ca.organization_id <> $2::text)))
       ORDER BY a.id`,
-    [caseId, hideActorsOfOrg ?? null],
+    [caseId, sellerOrg ?? null],
   );
+  // A supplier never sees the reason another company gave, nor a reason on an entry about another company's offer.
   return rows;
 }
 
+/** Whether a supplier-side company took part in the introduction (it acknowledged it). Others do not see it. */
+async function sawIntroduction(q: Queryable, caseId: string, organizationId: string) {
+  return (await q.query(`SELECT 1 FROM introductions i JOIN introduction_acknowledgements a ON a.introduction_id = i.id
+                          WHERE i.case_id = $1 AND a.organization_id = $2`, [caseId, organizationId])).rows.length > 0;
+}
+
 /** The case as the signed-in user may see it. The introduction-only broker gets the introduction and nothing else. */
-export async function getCase(q: Queryable, actor: Actor | null, caseId: string) {
+export async function getCase(q: Queryable, actor: Actor | null, caseId: string, today = new Date().toISOString().slice(0, 10)) {
   const a = requireActor(actor);
   const access = await getCaseAccess(q, a, caseId);
   if (!access || !(access.permissions.includes('case.view') || access.permissions.includes('introduction.view'))) {
@@ -117,55 +145,84 @@ export async function getCase(q: Queryable, actor: Actor | null, caseId: string)
   const c = (await q.query<CaseRow>(`SELECT * FROM cases WHERE id = $1`, [caseId])).rows[0];
   if (!c) throw notFound('Case not found.');
   const base = { id: c.id, role: access.role, roleLabel: CASE_ROLE_LABELS[access.role], permissions: access.permissions, fictional: c.fictional };
-  // A rival supplier-side company was not part of the introduction (it names the offering supplier): hide it.
-  const intro = access.permissions.includes('introduction.view') && !isRivalSeller(access, c) ? await introduction(q, caseId) : null;
+  const seller = isSellerSide(access);
+  // A supplier-side company that was not part of the introduction (it names the introduced supplier) does not see it.
+  const intro = access.permissions.includes('introduction.view') && (!seller || await sawIntroduction(q, caseId, access.organizationId))
+    ? await introduction(q, caseId) : null;
   if (!access.permissions.includes('case.view')) {
     return { ...base, scope: 'introduction' as const, introduction: intro };
   }
-  const rival = isRivalSeller(access, c);
+  const h = await headline(q, access, c);
+  const quoting = await offersFor(q, access, caseId, today);
+  // Quote fields: the buyer and the operator see the case's latest offer; a supplier sees only its own company's offer.
+  let quote: { price: string | null; basis: string | null; revision: string | null; attachment: string | null };
+  if (seller) {
+    const own = quoting?.offers[0];
+    const cur = own?.revisions[own.revisions.length - 1];
+    quote = cur
+      ? { price: cur.price, basis: `${cur.freight === 'included' ? 'including' : 'excluding'} freight`, revision: cur.label,
+          attachment: cur.complete ? `Specification sheet attached (${cur.label})` : `Missing from ${cur.label}` }
+      : { price: null, basis: null, revision: null, attachment: null };
+  } else {
+    quote = { price: c.quoted_price, basis: c.pricing_basis, revision: c.offer_revision, attachment: c.attachment_state };
+  }
+  // A supplier that did not win learns only that its own offer was not selected.
+  const contract = seller && !quoting?.award && quoting?.rfq.status === 'awarded' ? 'Not applicable: another offer was selected' : c.contract_state;
   return {
     ...base,
     scope: 'case' as const,
     title: c.title,
-    status: c.status,
+    status: h.status,
     version: c.version,
-    responsible: c.responsible_label,
-    nextAction: rival ? RIVAL_NEXT_ACTION : { title: c.next_action_title, detail: c.next_action_detail, button: c.next_action_button },
+    responsible: h.responsible,
+    nextAction: h.nextAction,
     terms: access.permissions.includes('case.terms.view')
       ? {
           product: c.product, quantity: c.quantity_t, quantityUnit: c.quantity_unit, destination: c.destination,
           windowFrom: c.window_from, windowTo: c.window_to,
-          // Quote fields belong to the offering company's submission: hidden from rival supplier-side companies.
-          quotedPrice: rival ? null : c.quoted_price, currency: c.price_currency, priceUnit: c.price_unit,
-          pricingBasis: rival ? null : c.pricing_basis, offerRevision: rival ? null : c.offer_revision,
-          attachment: rival ? null : c.attachment_state, contract: c.contract_state, settlement: c.settlement_state,
+          quotedPrice: quote.price, currency: c.price_currency, priceUnit: c.price_unit,
+          pricingBasis: quote.basis, offerRevision: quote.revision,
+          attachment: quote.attachment, contract, settlement: c.settlement_state,
         }
       : null,
-    parties: await parties(q, caseId, rival ? access.organizationId : undefined),
+    parties: await parties(q, caseId, seller ? access.organizationId : undefined),
     introduction: intro,
+    rfq: quoting?.rfq ?? null,
+    offers: quoting?.offers ?? [],
+    award: quoting?.award ?? null,
     documents: access.permissions.includes('case.documents.download') ? await documentsFor(q, caseId, access) : [],
-    history: access.permissions.includes('case.history.view') ? await history(q, caseId, rival ? c.offer_organization_id! : undefined) : [],
+    history: access.permissions.includes('case.history.view') ? await history(q, caseId, seller ? access.organizationId : undefined) : [],
   };
 }
+
+const day = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '').slice(0, 10));
 
 const csv = (v: unknown) => {
   const t = v === null || v === undefined ? '' : String(v);
   return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 };
 
-export async function exportCase(q: Queryable, actor: Actor | null, caseId: string) {
+export async function exportCase(q: Queryable, actor: Actor | null, caseId: string, today?: string) {
   const access = await requireCasePermission(q, actor, caseId, 'case.export');
-  const view: any = await getCase(q, actor, caseId);
+  const view: any = await getCase(q, actor, caseId, today);
   const rows: [string, unknown][] = [
     ['Case', view.id], ['Fictional record', 'yes'], ['Exported for role', CASE_ROLE_LABELS[access.role]], ['Status', view.status],
     ['Responsible', view.responsible], ['Next action', view.nextAction.title],
   ];
   if (view.terms) {
     rows.push(['Product', view.terms.product], ['Quantity', `${view.terms.quantity} ${view.terms.quantityUnit}`], ['Destination', view.terms.destination],
-      ['Delivery window', `${view.terms.windowFrom} to ${view.terms.windowTo}`], ['Quoted price', view.terms.quotedPrice ? `${view.terms.currency} ${view.terms.quotedPrice}/${view.terms.priceUnit} ${view.terms.pricingBasis ?? ''}`.trim() : ''],
+      ['Delivery window', `${day(view.terms.windowFrom)} to ${day(view.terms.windowTo)}`], ['Quoted price', view.terms.quotedPrice ? `${view.terms.currency} ${view.terms.quotedPrice}/${view.terms.priceUnit} ${view.terms.pricingBasis ?? ''}`.trim() : ''],
       ['Offer revision', view.terms.offerRevision]);
   }
   for (const p of view.parties) rows.push(['Party', `${p.role}: ${p.name} (${p.organization})`]);
+  if (view.rfq) rows.push(['Request for quotation', `${view.rfq.status} · replies due ${day(view.rfq.replyDeadline)}`]);
+  for (const o of view.offers ?? []) {
+    for (const r of o.revisions) {
+      rows.push(['Offer revision', `${o.company} ${r.label}: ${r.currency} ${r.price}/${r.priceUnit} · ${r.deliveryBasis} · freight ${r.freight} · valid until ${r.validUntil} · ${r.paymentTerms} · specification sheet ${r.complete ? 'attached' : 'missing'}${r.correction ? ` · returned: ${r.correction.reason}` : ''}`]);
+    }
+    rows.push(['Offer status', `${o.company}: ${o.statusLabel}`]);
+  }
+  if (view.award) rows.push(['Award', `${view.award.company} ${view.award.label} at ${view.award.currency} ${view.award.price}/${view.award.priceUnit}`]);
   return 'field,value\r\n' + rows.map(([k, v]) => `${csv(k)},${csv(v)}`).join('\r\n') + '\r\n';
 }
 

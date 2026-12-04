@@ -169,3 +169,17 @@ footer.site { border-top: 1px solid var(--line); padding: 18px 0 30px; color: va
   .table-wrap::after { content: "Swipe sideways to see all columns →"; display: block; position: sticky; left: 0; padding: 8px 12px;
     font-size: 13px; color: var(--soft); background: #f1f2ea; border-top: 1px solid #e2e8e3; width: min(100%, 92vw); }
 }
+
+/* Milestone 2: offers, comparison, revisions */
+.compare th[scope="row"] { white-space: nowrap; background: #f6f5ee; }
+.compare td, .compare th { min-width: 150px; }
+.compare td:first-child, .compare th:first-child { min-width: 120px; }
+.missing { color: var(--bad); }
+.revisions { margin: 8px 0 0; padding-left: 20px; }
+.revisions > li { padding: 8px 0; border-bottom: 1px solid #e2e8e3; }
+.revisions > li:last-child { border-bottom: 0; }
+.rev-head { overflow-wrap: anywhere; }
+.offer-actions { display: grid; gap: 12px; margin-top: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+.offer-actions form { margin: 0; }
+details summary { cursor: pointer; font-weight: 600; color: var(--link); min-height: 32px; }
+input[type=date], input[type=file] { font: inherit; padding: 8px 10px; border: 1px solid #9fb3ae; border-radius: 6px; background: #fff; max-width: 100%; }

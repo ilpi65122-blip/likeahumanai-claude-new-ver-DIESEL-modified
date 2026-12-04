@@ -28,6 +28,8 @@ export interface Config {
   cookieSecure: boolean;
   devPreview: boolean;
   seedPassword: string;
+  /** Fixed "today" (YYYY-MM-DD) for tests of offer expiry. Unset: the real date (UTC). */
+  fixedToday?: string;
   /** Live messaging, payments and deployment stay off until the owner authorizes them. */
   liveMessaging: false;
   payments: false;
@@ -45,9 +47,13 @@ export function readConfig(env = process.env): Config {
     cookieSecure: env.COOKIE_SECURE === 'true',
     devPreview: env.DEV_PREVIEW !== 'false',
     seedPassword: env.SEED_PASSWORD ?? 'Test-Only-2027!',
+    fixedToday: /^\d{4}-\d{2}-\d{2}$/.test(env.DGT_TODAY ?? '') ? env.DGT_TODAY : undefined,
     liveMessaging: false,
     payments: false,
   };
 }
 
 export const tankerImagePath = path.join(repoRoot, 'Diesel-Global-Trading-2027', 'Images', 'Blue-Hour-Tanker.png');
+
+/** Today's date (UTC, YYYY-MM-DD): offer validity and RFQ deadlines are whole days. */
+export const todayOf = (config: Pick<Config, 'fixedToday'>) => config.fixedToday ?? new Date().toISOString().slice(0, 10);
