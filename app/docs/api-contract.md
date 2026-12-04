@@ -386,8 +386,10 @@ scoped JARVIS API below with a service token. All email is **simulated** (local 
 - `GET /api/jarvis` the items the signed-in person may see. `?case=ID` for one case.
 - `POST /api/jarvis/drafts/:id/approve` `{expected_version, subject?, body?}`: only the assigned reviewer with current case access
   (403 otherwise); stale version 409; already decided 409. Results: `approved` (one `jarvis_notifications` row + one
-  `jarvis.notification` outbox message, preview only, in one transaction), `noted` (self drafts), `superseded` (correction
-  no longer needed). Recipient without access: 409 `recipient_no_access`, draft marked `blocked`, nothing sent.
+  `jarvis.notification` outbox message, preview only, in one transaction), `noted` (drafts where reviewer = audience), `superseded`
+  (correction no longer needed: the offer is no longer under review on that revision). When the buyer requests the correction
+  on the case page, pending correction drafts for that revision become `superseded` in the same transaction; approving one
+  afterwards is 409 (already decided). Recipient without access: 409 `recipient_no_access`, draft marked `blocked`, nothing sent.
 - `POST /api/jarvis/drafts/:id/reject` `{reason (5–1,000), expected_version}`.
 - `POST /api/jarvis/notifications/:id/retry` `{expected_version}` (operator, failed only): queued again with an internal retry event.
 - `GET /api/jarvis/attachments/:id`: the sender's company and the operator.

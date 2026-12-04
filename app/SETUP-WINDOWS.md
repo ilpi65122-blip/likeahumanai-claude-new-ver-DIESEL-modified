@@ -7,7 +7,28 @@ correction requests and the selection of one revision.
 Milestone 3: the cargo dossier: contract v1 drafted from the selected revision, buyer and seller signatures on the same
 version (simulated, not legally binding), discharge evidence, delivery confirmation, the cargo invoice, bank receipt
 matching (no money moves), exceptions for a wrong quantity or a short payment, and closure by the operator.
-Everything is fictional. Nothing is deployed, sent or paid.
+Milestone 4: **JARVIS**, a second program next to the app. It reads simulated emails, checks their attachments, prepares
+drafts that a person must approve, delivers approved notifications through a simulated mail provider with safe retries,
+and sends unclear emails to the operator for manual review. Plus backup and an isolated restore.
+Everything is fictional. Nothing is deployed, sent or paid, and no real email is received or sent.
+
+## Already ran milestone 3? Get milestone 4 (two windows)
+
+Stop the app (Ctrl+C) if it is running, then in PowerShell, in the repo folder:
+
+```powershell
+git fetch origin; git checkout main; git pull
+cd app; npm install; npm run db:reset; npm start
+```
+
+Then open a **second** PowerShell window in the same `app` folder and start JARVIS:
+
+```powershell
+npm run jarvis
+```
+
+The app is at http://localhost:3000 and the simulated mailbox at http://localhost:3100. The app works without JARVIS:
+if you stop JARVIS (Ctrl+C), cases keep working and new emails and drafts wait until it is back (section 5d).
 
 ## Already ran milestone 2? Get milestone 3 (3 commands)
 
@@ -149,6 +170,35 @@ Try the exceptions too (reset first):
 
 Signatures are simulated and not legally binding; receipts are evidence only (no money moves through DGT).
 
+## 5d. Try milestone 4: JARVIS (about 10 minutes)
+
+Start from a fresh demo: `npm run db:reset`, `npm start`, and `npm run jarvis` in a second window.
+
+| Step | Where / sign in as | What to do | What you should see |
+|---|---|---|---|
+| 1 | Mara → **JARVIS** | Read the **Attachment check** and the drafted message to Leon | "JARVIS flagged the absent specification sheet on v1." The draft waits for Mara. |
+| 2 | Mara → case page | **Request missing specification** as before (milestone 2) | The JARVIS correction draft closes as "No longer needed": Leon gets one message, not two. |
+| 3 | http://localhost:3100 | **(a) Leon Hart sends the specification sheet** | Within seconds: matched to DGT-2027-027 (see the JARVIS log). |
+| 4 | Leon → **JARVIS** | Read **Evidence received by email** (price, quantity, window all match v1), click **Submit the next revision with this attachment** | The case page opens with the emailed PDF already chosen; Leon clicks **Submit revised offer**. |
+| 5 | Mara → **JARVIS** | **Revision comparison ready**: "Price and window match v1." Click **Mark as read**, then select v2 on the case page | Offer selected (milestone 3 continues as before). |
+| 6 | Iris → **JARVIS** | Each later step gives a **Case handoff ready** draft to Iris. Edit if you like, then **Approve and queue the message** | One message in **Message preview** and one file in the mailbox page's **Sent folder**. |
+| 7 | http://localhost:3100 | Drop samples **(b)**, **(c)** and **(d)** | Iris → JARVIS → **Manual review**: unknown sender, no case ID, not a PDF. Link one to the case and sender, or dismiss it with a reason. |
+| 8 | http://localhost:3100 | Set the failure switch to **Refuse every message**, then Iris approves a handoff draft | After 5 tries it shows under **Delivery failures and retries**. Set the switch back to **Normal**, click **Retry delivery**: delivered once. |
+| 9 | Second window | Stop JARVIS (Ctrl+C) | After a minute the JARVIS screen says "JARVIS is offline. Cases continue". Start it again: waiting work is done once, never twice. |
+
+Rival privacy: Ines (Saltmarsh) sees no JARVIS item about North Quay; Eva, Tom and Sofia see none.
+
+**Backup and restore in isolation** (with the app running, in a third window in `app`):
+
+```powershell
+npm run backup
+npm run restore -- "backups\backup-DATE"   # the folder name that npm run backup printed
+```
+
+The restore checks every file's SHA-256 checksum, loads a **separate copy** (folder `app\restored\...`) and starts it at
+http://localhost:3200, where DGT-2027-027 opens on its selected revision. Your working data at port 3000 is not touched.
+Stop the copy with Ctrl+C.
+
 ## 6. Run the tests
 
 ```powershell
@@ -197,11 +247,14 @@ $env:TEST_DATABASE_URL="postgres://dgt:choose-a-local-password@localhost:5432/dg
 ## What is switched off
 
 - **Email, WhatsApp, Telegram:** off. Messages are saved and shown only at http://localhost:3000/dev/outbox, on this computer.
+  JARVIS reads and writes only the local simulated mailbox (`app\.jarvis\mailbox`), shown at http://localhost:3100.
 - **Payments and real market data:** not built. The app refuses to start if `LIVE_MESSAGING` or `PAYMENTS` is set to `true`.
 - **Deployment:** none. The app listens on `127.0.0.1` only.
 
 ## Troubleshooting
 
 - `npm` is blocked by script policy: run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or use `npm.cmd`.
-- "Port already in use": another copy is running. Close it, or use `$env:PORT=3100`.
+- "Port already in use": another copy is running. Close it, or use `$env:PORT=3005` (JARVIS then needs `$env:PORT=3005` too, so it finds the app).
+- JARVIS says "Platform not reachable" or "No service token yet": start the app first (`npm start`); it writes the token
+  file `app\.jarvis\service-token` that JARVIS reads. Never copy this file into Git.
 - Forgot which window is the applicant: use **Message preview**; the "application received" message holds the status link.

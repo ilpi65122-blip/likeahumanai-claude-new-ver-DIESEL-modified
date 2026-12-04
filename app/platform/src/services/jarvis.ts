@@ -430,8 +430,6 @@ async function taskWithDrafts(q: Queryable, taskId: string) {
 
 /* ---------------- human review ---------------- */
 
-const SELF_DRAFTS = new Set(['evidence_received', 'revision_comparison']);
-
 async function lockDraft(q: Queryable, draftId: string) {
   const d = (await q.query<any>(`SELECT * FROM jarvis_drafts WHERE id = $1 FOR UPDATE`, [draftId])).rows[0];
   if (!d) throw notFound('Draft not found.');
@@ -483,7 +481,7 @@ export async function approveDraft(db: Db, actor: Actor | null, draftId: string,
         return { kind: 'superseded' as const };
       }
     }
-    if (SELF_DRAFTS.has(d.kind) && d.audience_user_id === d.reviewer_user_id) {
+    if (d.audience_user_id === d.reviewer_user_id) {
       await q.query(`UPDATE jarvis_drafts SET status = 'noted', decided_by = $2, decided_at = now(), version = version + 1 WHERE id = $1`, [draftId, a.userId]);
       await q.query(`UPDATE jarvis_tasks SET status = 'done' WHERE id = $1`, [d.task_id]);
       await audit(q, { actor: a, actorLabel: label, entityType: 'jarvis_draft', entityId: draftId, action: 'draft_noted', priorStatus: 'pending', newStatus: 'noted', caseId: d.case_id });
@@ -730,4 +728,20 @@ export async function usableAttachments(q: Queryable, access: CaseAccess, caseId
                                WHERE e.case_id = $1 AND e.status = 'matched' AND e.sender_organization_id = $2 AND x.used_by_revision_id IS NULL
                                  AND x.mime_type = 'application/pdf' AND substring(x.content from 1 for 5) = '\\x255044462d'::bytea
                                ORDER BY e.received_at DESC`, [caseId, access.organizationId])).rows;
+}
+
+/**
+ * Called in the same transaction as the buyer's correction request: a JARVIS correction draft for that revision is no
+ * longer needed (the platform already tells the supplier), so it can never send a second message.
+ */
+export async function supersedeCorrectionDrafts(q: Queryable, revisionId: string, actor: Actor) {
+  const { rows } = await q.query<{ id: string; case_id: string; task_id: string }>(
+    `UPDATE jarvis_drafts d SET status = 'superseded', status_reason = 'No longer needed: the buyer requested the correction on the case page.',
+            decided_by = $2, decided_at = now(), version = version + 1
+       FROM jarvis_tasks t WHERE t.id = d.task_id AND t.source_key = $1 AND t.kind = 'attachment_check' AND d.status = 'pending'
+     RETURNING d.id, d.case_id, d.task_id`, [`rev:${revisionId}`, actor.userId]);
+  for (const r of rows) {
+    await q.query(`UPDATE jarvis_tasks SET status = 'done' WHERE id = $1`, [r.task_id]);
+    await audit(q, { actor, actorLabel: actorLabel(actor), entityType: 'jarvis_draft', entityId: r.id, action: 'draft_superseded', priorStatus: 'pending', newStatus: 'superseded', caseId: r.case_id });
+  }
 }

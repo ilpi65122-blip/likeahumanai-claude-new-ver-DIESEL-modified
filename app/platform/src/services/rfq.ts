@@ -2,7 +2,7 @@
 // correction requests and one award. Every write checks membership, case access and action permission
 // on the server, and saves the case status, the audit entry and the outbound message in one transaction.
 // Rules: Diesel-Global-Trading-2027/CLAUDE.md, "Workflow and dashboard behavior" steps 1-3, "Relational model".
-import { emailedSpecFile } from './jarvis.js';
+import { emailedSpecFile, supersedeCorrectionDrafts } from './jarvis.js';
 import type { Db, Queryable } from '../db.js';
 import {
   CASE_ROLE_PERMISSIONS, isActiveMembership, requireActor, requireCasePermission,
@@ -583,6 +583,7 @@ export async function requestCorrection(db: Db, actor: Actor | null, caseId: str
     const rev = (await loadRevisions(q, offerId)).find((r) => r.revision === fresh.current_revision)!;
     await q.query(`INSERT INTO correction_requests (id, offer_id, revision_id, reason, requested_by) VALUES ($1, $2, $3, $4, $5)`, [newId('corr'), offerId, rev.id, reason, a.userId]);
     await q.query(`UPDATE offers SET status = 'correction_requested', status_reason = $2, updated_at = now() WHERE id = $1`, [offerId, reason]);
+    await supersedeCorrectionDrafts(q, rev.id, a);
     const supplier = await userAndOrg(q, rev.submitted_by, offer.organization_id);
     const version = await changeCase(q, a, caseId, c, {
       status: 'Correction requested', responsibleUserId: rev.submitted_by, responsibleLabel: `Supplier · ${supplier.full_name} · ${supplier.organization}`,
