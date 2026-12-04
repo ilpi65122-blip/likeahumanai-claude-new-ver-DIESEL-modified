@@ -12,8 +12,8 @@ Date: 4 December 2026. Branch `m4-jarvis`. All people, companies, emails, prices
 | All 716 tests on real PostgreSQL 16 (`TEST_DATABASE_URL`, `RESTORE_TEST_DATABASE_URL`) | **716 passed, 0 failed** (after one test-setup fix, below) |
 | Worker tests with two real processes (platform on a port, JARVIS as a child process) | **27 passed** (part of the 178) |
 | `npm run typecheck` | Clean |
-| Setup from a fresh clone of `m4-jarvis` | _pending: checker_ |
-| Browser at 1440 × 900 and 390 × 844 (touch) | _pending: checker_ |
+| Setup from a fresh clone of `m4-jarvis` | **Yes, on Linux** (checker, twice) |
+| Browser at 1440 × 900 and 390 × 844 (touch), all 8 accounts | **Yes** (checker, two runs; the second found no problems) |
 | Built-in browser on the owner's Windows PC | _pending_ |
 | Owner's yes | _pending_ |
 
@@ -47,6 +47,13 @@ Everything in the walkthrough worked and every forbidden try was refused. Fixed 
 Kept as designed: Eva (broker) gets the introduction-only view of the case (200), as in milestone 1. After the award Leon can
 get both the platform's own step message and an operator-approved JARVIS handoff reminder; the handoff is a reminder Iris
 chooses to send.
+
+## Checker run 2 (fresh clone at b351214)
+
+716 of 716 on PGlite and on PostgreSQL. All four fixes confirmed: hand-copied samples a–d read correctly and three broken
+files set aside with reasons while JARVIS carried on; Tom 403 on `/jarvis`; the restored copy shows JARVIS offline; the
+correction draft note links to the case page. Full walkthrough and every forbidden try passed again at both sizes.
+Cosmetic only: the mailbox page's "Handed to the platform" list shows a re-dropped email as a second line (the database stores it once).
 
 ## Fix found by the PostgreSQL run
 
