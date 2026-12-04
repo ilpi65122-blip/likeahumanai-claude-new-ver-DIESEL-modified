@@ -1,3 +1,5 @@
+> **Finished job.** Milestone 4 was built and checked on 4 December 2026 (two fresh-copy checks, 716 tests on PGlite and PostgreSQL). The owner told Claude on 4 December 2026 to continue without asking for approvals, so it was merged without the run on the owner's Windows PC. This file is history: do not change it.
+
 # Instruction: Milestone 4, JARVIS email intake, drafts, human review and safe retries
 
 Read this file first. You are a new Claude session. You have not seen the chat
@@ -319,5 +321,20 @@ Read while this file was written (prototype HTML without image data, and the PDF
 Claude lists what it chose in its final message.
 
 ## Result
+Done. Merged on 4 December 2026 on the owner's instruction "continue without asking for approvals"; the try-out on the owner's Windows PC was not done.
+- Start: `cd app`, `npm install`, `npm run db:reset`, `npm start` (http://localhost:3000); second window `npm run jarvis` (simulated mailbox page http://localhost:3100). `app/SETUP-WINDOWS.md`, section 5d, walks through it, with backup and restore.
+- Files: migration `app/platform/migrations/004_jarvis.sql`; platform service `app/platform/src/services/jarvis.ts`, routes `routes/jarvis.ts` (service API `/jarvis/v1` and `/api/jarvis…`), screen `views/jarvis.ts`, backup `backup.ts` and `backup-cli.ts`, token `jarvisToken.ts`; the JARVIS program in `app/jarvis/src/` (worker, agents, checks, PDF reader, simulated mailbox, mailbox page); sample emails in `app/samples/emails/`; 9 new test files `app/tests/acceptance/m4-*.test.ts` and helper `_m4.ts`; contract `app/docs/api-contract.md`, section "Milestone 4"; `app/jarvis/README.md`. The milestone record is in `milestones/m4-jarvis/`.
+- Proof: 716 tests (178 new, 538 from milestones 1 to 3 unchanged), 716 passed, 0 failed, on PGlite and on PostgreSQL 16, including 27 tests with two real processes (crash after a saved task and restart, full replay, provider timeout with receipt check, refusing provider, bad inbox files). Typecheck clean. The checker ran the full walkthrough from a fresh clone twice at 1440 × 900 and 390 × 844 (touch) as all 8 accounts; run 1 found 5 problems (fixed), run 2 none.
+- Simulated: all email in and out (folders on this computer), the mail provider and its failures, message preview, signatures; JARVIS checks are plain rules, no outside AI. All data fictional.
+- Untested: the owner's Windows PC and PowerShell; rejecting a draft and the "timeout after accepting" mode in a browser (covered by API and worker tests).
 
 ## What was decided
+- JARVIS is its own program with no database access. It reads committed events (`outbox_events` with `seq` and case version) and permitted files through `/jarvis/v1` with a bearer service token, stored hashed; the token is refused (403) on every other route, and a session cookie is refused (401) on `/jarvis/v1`. The platform creates the token at `app/.jarvis/service-token` on first start.
+- An event is acknowledged only after it was handled; unique keys (task per source and kind, draft per task and audience, notification per draft, email per provider message ID, attempt per key, ack per event) make replays and restarts change nothing twice.
+- Email intake: the platform verifies the sender (active member with access to the one case ID in the subject); anything else (unknown, revoked, unrelated, broker, no or two case IDs, not a readable PDF, over 10 MB) goes to manual review for the operator, who links it or dismisses it with a reason. Emails never change an offer or a status. A supplier may submit its next revision with an emailed sheet, once.
+- Drafts go to one named reviewer (correction and comparison: the buyer; evidence: the sender; handoff: the operator). Approval rechecks the recipient's access (else blocked) and writes approval, notification and outbox message in one transaction. A draft whose reviewer is its audience is just marked read. The buyer's own correction request supersedes the JARVIS correction draft.
+- Delivery: receipt check before every send, doubling waits, "gave up" after 5 tries; the operator retries from "Delivery failures".
+- JARVIS offline after 60 s without a heartbeat; cases keep working. An unusable inbox file is set aside in `mailbox/rejected` with its reason.
+- Backup: one folder with every table as JSON, every stored file and a SHA-256 manifest; restore refuses any changed file and loads into a separate PGlite folder or database, served on port 3200, with sign-ins cleared and JARVIS shown offline.
+- Revoked members get 403 on the JARVIS page; Eva keeps the introduction-only case view from milestone 1.
+- Harness deviations: the checker used Playwright Chromium in the build container, not the built-in pane; the owner's PC run was skipped on the owner's instruction; draft PR #6 was opened next to the branch.
