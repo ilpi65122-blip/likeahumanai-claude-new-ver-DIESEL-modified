@@ -78,7 +78,7 @@ admission or their own payment.
 
 | Action | Who may do it | Who checks / sees it |
 |---|---|---|
-| Approve a new company | DGT operator, after admission evidence and a (simulated) sanctions check | Second DGT person for the first pilot companies (four-eyes) |
+| Approve a new company | DGT operator, after admission evidence and a (simulated) sanctions check | A second DGT approver (four-eyes) is proposed but **not built yet** |
 | Invite companies to quote | Buyer's trader (Mr WHO) | DGT as broker may suggest suppliers |
 | Submit or revise an offer | Seller's trader (Santos) | Only the buyer and DGT see it |
 | Select the offer | Buyer's trader (Mr WHO) only | DGT and Ronifica cannot select |
@@ -90,7 +90,7 @@ admission or their own payment.
 | Confirm cargo payment | Seller finance (Santos), against bank evidence | DGT operator checks before closure |
 | Issue DGT's fee invoice | DGT finance (operator in the pilot) | Santos finance |
 | Confirm fee payment | DGT finance (operator in the pilot) | Ronifica sees only its own fee |
-| Change bank details | Nobody alone: company admin + DGT operator call-back check | Logged, JARVIS may never do it |
+| Change bank details | Nobody alone: company admin + DGT operator call-back check (**not built yet**: no bank details are stored) | JARVIS may never do it |
 | Close the case | DGT operator: both signatures, delivery confirmed, cargo balance 0, no open exception | Fee status shown but does not block closure |
 | Ronifica | Sees the introduction and its own fee record only | No prices, offers or documents |
 
@@ -104,8 +104,8 @@ admission or their own payment.
 
 | Step | What | Branch |
 |---|---|---|
-| P1 | Pilot seed data: Ronifica, Santos, Mr WHO as companies and people; one case for the first cargo with the agreed route, product and document checklist. Kept apart from demo case DGT-2027-027. | after M4 is merged |
-| P2 | Broker mode: brokerage mandate record (payer, rate, basis, split, earning event, due date), fee protection agreement, DGT fee invoice and fee receipt, Ronifica's restricted view, authority matrix enforced on the server. | after P1 |
+| P1 | Pilot seed data: Ronifica, Santos, Mr WHO as companies and people; one case for the first cargo with the agreed route, product and document checklist. Kept apart from demo case DGT-2027-027. | built in milestone 5, branch `pilot-broker` |
+| P2 | Broker mode: brokerage mandate record (payer, rate, basis, split, earning event, due date), fee protection agreement, DGT fee invoice and fee receipt, Ronifica's restricted view, authority matrix enforced on the server. | built in milestone 5, branch `pilot-broker` |
 | P3 | Channels milestone: real mailbox for JARVIS, WhatsApp, Telegram, market reference feed. Each switched on only with Geo's written go-ahead. | later |
 
 ## Assumptions Geo can still change

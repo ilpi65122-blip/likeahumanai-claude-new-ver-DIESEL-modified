@@ -11,6 +11,8 @@ import * as cases from '../services/cases.js';
 import * as rfq from '../services/rfq.js';
 import * as stl from '../services/settlement.js';
 import * as jv from '../services/jarvis.js';
+import * as brk from '../services/brokerage.js';
+import { brokeragePage } from '../views/brokerage.js';
 import { jarvisPage } from '../views/jarvis.js';
 import { todayOf } from '../config.js';
 import { formFields } from '../server.js';
@@ -54,6 +56,8 @@ const NOTICES: Record<string, string> = {
   jv_linked: 'Email linked to the case. JARVIS will check its attachments.',
   jv_dismissed: 'Email dismissed.',
   jv_retry: 'Delivery queued again. JARVIS checks the provider receipts before it sends.',
+  fee_signed: 'Fee agreement signed for your company (simulated, not legally binding).',
+  fee_paid: 'Fee payment recorded. No money moved through DGT.',
 };
 
 export async function pageRoutes(app: FastifyInstance, { db, config }: AppContext) {
@@ -178,7 +182,9 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
     }
     const directory = view.rfq && view.permissions?.includes('rfq.invite') && view.rfq.status === 'open'
       ? await rfq.supplierDirectory(db, actor, caseId) : null;
-    return v.casePage(view, actor, { ...extras, directory });
+    // Milestone 5: the brokerage card (operator, payer's seller side and each payee only).
+    const brokerage = await brk.brokerageFor(db, actor, caseId);
+    return v.casePage(view, actor, { ...extras, directory, brokerage });
   };
   app.get<{ Params: { id: string }; Querystring: { use?: string } }>('/cases/:id', async (req, reply) => {
     const actor = signedIn(req, reply);
@@ -241,6 +247,32 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
   app.post<CP>('/cases/:id/invoice', async (req, reply) => caseAction(req, reply, 'invoice', (a, b) => stl.issueInvoice(db, a, req.params.id, b), 'invoiced', '#invoice'));
   app.post<CP>('/cases/:id/receipts', async (req, reply) => caseAction(req, reply, 'receipt', (a, b) => stl.recordReceipt(db, a, req.params.id, b), 'receipt', '#payment'));
   app.post<CP>('/cases/:id/close', async (req, reply) => caseAction(req, reply, 'close', (a, b) => stl.closeCase(db, a, req.params.id, b), 'closed', ''));
+  /* Milestone 5 (pilot): the brokerage record. Same services and checks as the API. */
+  const brokerageView = async (actor: Actor, caseId: string, x: any = {}) => {
+    const b = await brk.getBrokerage(db, actor, caseId);
+    return brokeragePage(actor, b, await brk.brokerageHistory(db, b), x);
+  };
+  app.get<CP>('/cases/:id/brokerage', async (req, reply) => {
+    const actor = signedIn(req, reply);
+    if (!actor) return reply;
+    return send(req, reply, `Brokerage · ${req.params.id}`, await brokerageView(actor, req.params.id));
+  });
+  const brokerageAction = async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply, form: string,
+    run: (actor: Actor, body: Record<string, unknown>) => Promise<unknown>, notice: string, anchor: string) => {
+    const actor = requireActor(req.actor);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    try {
+      await run(actor, body);
+      return reply.redirect(`/cases/${req.params.id}/brokerage?notice=${notice}${anchor}`, 303);
+    } catch (e) {
+      if (!isValidation(e)) throw e;
+      const { _csrf, ...values } = body;
+      return send(req, reply, `Brokerage · ${req.params.id}`, await brokerageView(actor, req.params.id, { errors: e.fields, values, message: e.message, form }), { status: e.status });
+    }
+  };
+  app.post<CP>('/cases/:id/brokerage/signatures', async (req, reply) => brokerageAction(req, reply, 'fee-sign', (a, b) => brk.signFeeAgreement(db, a, req.params.id, b), 'fee_signed', '#agreement'));
+  app.post<{ Params: { id: string; feeId: string } }>('/cases/:id/brokerage/fees/:feeId/payment', async (req, reply) =>
+    brokerageAction(req, reply, `fee:${req.params.feeId}`, (a, b) => brk.confirmFeePayment(db, a, req.params.id, req.params.feeId, b), 'fee_paid', '#fees'));
   app.get<OP>('/cases/:id/offers/:offerId', async (req, reply) => {
     const actor = signedIn(req, reply);
     if (!actor) return reply;

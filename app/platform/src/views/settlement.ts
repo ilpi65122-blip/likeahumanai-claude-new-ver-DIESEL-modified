@@ -227,7 +227,7 @@ export function dossierSection(view: any, actor: Actor, x: CaseExtras = {}): Raw
     ${stepLine(d)}
     <div class="card"><dl class="kv">
       <dt>Parties</dt><dd>${view.parties.map((p: any) => html`${p.role} · ${p.name} · ${p.organization}<br>`)}</dd>
-      <dt>Mandate</dt><dd>${d.mandate}</dd>
+      <dt>Mandate</dt><dd>${d.mandate}${d.hasMandate && view.permissions?.includes("contract.view") && view.role !== "buyer" ? html` · <a href="/cases/${view.id}/brokerage">brokerage record</a>` : ""}</dd>
       <dt>Chosen revision</dt><dd>${d.chosenRevision.company} ${d.chosenRevision.label} · <a href="/cases/${view.id}/offers/${d.chosenRevision.offerId}">offer and revisions</a></dd>
     </dl></div>
     ${contractSection(view, actor, x)}

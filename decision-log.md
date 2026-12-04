@@ -36,8 +36,10 @@ Details of each milestone are in its prompt file, `milestones/<milestone>/instru
 | 2026-12-04 | Pilot | JARVIS uses my "ilpi" mailbox (address to confirm). WhatsApp, Telegram and live market prices wanted later; I hold the rights. Still off until I authorize them. | Me |
 | 2026-12-04 | Pilot | I asked Claude to continue without asking for approvals; Claude's proposals below are working assumptions I can change. | Me |
 | 2026-12-04 | Pilot | Fee: Santos pays a USD 2.00/t commission on the accepted quantity, from the cargo proceeds; DGT 25 % (USD 0.50/t), Ronifica 75 %. Earned when the cargo payment is confirmed; due 15 days later; pro rata on part payment; none if not delivered. Membership not charged on the first cargo. | Claude |
-| 2026-12-04 | Pilot | Authority: DGT operator approves companies; only the buyer selects offers; named signatories of buyer and seller sign the sale contract; Santos, DGT and Ronifica sign the fee agreement; the buyer confirms delivery on the discharge report and terminal receipt; seller finance confirms cargo payment; DGT confirms its fee payment; only the operator closes. Full matrix in `milestones/pilot-setup/proposal.md`. | Claude |
+| 2026-12-04 | Pilot | Authority: DGT operator approves companies; only the buyer selects offers; named signatories of buyer and seller sign the sale contract; Santos, DGT and Ronifica sign the fee agreement; the buyer confirms delivery on the discharge report and terminal receipt; seller finance confirms cargo payment; DGT confirms its fee payment; only the operator closes. Full matrix in `milestones/m5-pilot-broker/proposal.md`. | Claude |
 | 2026-12-04 | Pilot | Route assumed Rotterdam (load) → Buenos Aires (discharge), CIF Buenos Aires, diesel EN 590 10 ppm, 25,000 t ± 5 %, fictional price USD 745/t, April 2027. | Claude |
+| 2026-12-04 | M5 | Pilot built on branch `pilot-broker` (on top of milestone 4): case `DGT-2027-P01`, brokerage mandate, fee agreement before the seller's countersignature, fee invoice and commission statement when the cargo payment is confirmed, payee-only views. Waiting for my PC test. | Claude |
+| 2026-12-04 | M5 | Pilot people are placeholder accounts named after their role; countries and registration numbers "To confirm". Four-eyes admission and bank-detail changes are not built yet. | Claude |
 | 2026-12-04 | Pilot | Delivery documents: commercial invoice, bill of lading, quality and quantity certificates, certificate of origin, manifest, notice of readiness, discharge report, terminal receipt. | Claude |
 
 ## Open questions for me (before the live pilot)
@@ -48,6 +50,9 @@ Claude's assumptions I can still change:
 1. 25 % read as DGT's share of the commission, not 25 % of the cargo value (about USD 4.4 million).
 2. Route direction Rotterdam → Buenos Aires.
 3. Exact address of the "ilpi" mailbox for JARVIS (still needed before any live email).
+4. Real names, countries and registration numbers for Ronifica, Santos and Mr WHO, and who signs for each.
+5. Channels milestone (real mailbox, WhatsApp, Telegram, live prices): needs provider accounts (WhatsApp Business Platform,
+   a Telegram bot, a licensed price feed) and my go-ahead before anything is sent or shown live.
 
 ## Open questions from milestone 1
 

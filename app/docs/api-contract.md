@@ -415,3 +415,45 @@ scoped JARVIS API below with a service token. All email is **simulated** (local 
 `/jarvis` (all signed-in members with an active membership): JARVIS status, Drafts / approval queue, Incoming tasks, Source
 documents; operator also Manual review and Delivery failures and retries. Case page: JARVIS panel. Trade desk: JARVIS counts.
 Simulated mailbox: http://localhost:3100 (JARVIS program).
+
+## Milestone 5: first pilot cargo and DGT as broker
+
+Rules: `milestones/m5-pilot-broker/instruction.md`; terms are working assumptions (`decision-log.md`, 4 December 2026).
+
+### Pilot seed `DGT-2027-P01` (added on start-up to an older database; same test password)
+| Account | Company | Case role |
+|---|---|---|
+| Mr WHO · who@mrwho.example | Mr WHO | buyer (company admin) |
+| Santos Signatory · signatory@santos.example | Santos | supplier, authorized signatory (company admin) |
+| Santos Finance · finance@santos.example | Santos | seller_finance |
+| Ronifica Desk · desk@ronifica.example | Ronifica | broker (introducing intermediary) |
+
+Case at "Offer under review": RFQ by Mr WHO (25,000 t, Buenos Aires, 20–30 April 2027, CIF, load Rotterdam terminal), Santos v1 at
+USD 745/t with the specification sheet. Mandate `mdt_p01`: Santos pays USD 2.00/t on the accepted quantity; DGT 25 %, Ronifica
+75 %; earned at "Payment confirmed"; due 15 days after the value date of the receipt that cleared the balance. The ID does not
+match `DGT-2027-NNN`, so new requests keep their numbering (`DGT-2027-028`, ...). JARVIS recognises `DGT-YYYY-PNN` in emails.
+
+### Who sees the brokerage record
+- operator, and the payer company's `supplier` / `seller_finance`: everything (`scope: "all"`), including the brokerage history;
+- each payee company (here Ronifica, `broker`): its own share and fee only (`scope: "own_share"`);
+- everyone else, including the buyer: 403. The buyer's dossier line says only that a seller-paid mandate exists.
+
+### Routes
+| Route | Who | Body | Result |
+|---|---|---|---|
+| `GET /cases/:id/brokerage` | see above | — | mandate, shares, signers, example, accrual, fees, `can.sign`; 404 if no mandate (403 if no case access) |
+| `POST /cases/:id/brokerage` | operator | `payer_organization_id`, `rate`, `currency`, `due_days`, `shares[{organization_id, share_pct, label}]` (sum 100, one share DGT, payer not a payee), `terms_note?` | `201 {mandateId, status:"awaiting_signatures"}`; 409 if one exists |
+| `POST /cases/:id/brokerage/signatures` | payer's `supplier`, DGT operator, payee's `broker`; once per company | `typed_name`, `confirm` | `201 {mandateStatus, signed, of, simulated:true}`; all signed → `active`; 422 wrong name; 409 twice |
+| `POST /cases/:id/brokerage/fees/:feeId/payment` | the payee (operator for DGT, broker for the intermediary) | `bank_reference`, `value_date`, `amount` (= full fee) | `201 {status:"paid", mandateStatus}`; all paid → `settled`; 422 other amount; 409 twice / duplicate reference |
+
+### Rules in other services
+- `POST /cases/:id/contract/signatures` by the seller: 409 while the fee agreement is not signed by every party.
+- `POST /cases/:id/receipts` that confirms the payment also creates, in the same transaction, one `fee_invoices` row per payee
+  (`dgt_invoice` `DGT-FEE-<case>` for DGT, `commission_statement` `COMM-<case>-<PAYEE>` for others) and one preview message
+  `brokerage.commission_earned` to the payer's finance. Without an active mandate or with another seller: `not_earned`, no fee.
+- Part payments: the record shows the commission accruing pro rata; nothing is due until the payment is confirmed.
+- Closure does not wait for the commission. The cargo invoice never includes it.
+
+### Pages
+`/cases/:id/brokerage` (terms, fee agreement with signature form, commission and fee payments, history). Case page: brokerage
+card for the same people; dossier "Mandate" line for everyone with the dossier.

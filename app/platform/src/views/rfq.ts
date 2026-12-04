@@ -19,6 +19,8 @@ export interface CaseExtras {
   message?: string;
   /** Which form the errors belong to: 'invite', 'offer', 'correction:<offerId>', 'withdraw'. */
   form?: string;
+  /** Milestone 5: the brokerage record as this user may see it (null when none or no access). */
+  brokerage?: any;
   /** Milestone 4: the JARVIS panel, and emailed attachments the supplier may use for its next revision. */
   jarvis?: any;
   emailed?: any[];

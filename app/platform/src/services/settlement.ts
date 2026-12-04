@@ -9,6 +9,7 @@ import { isActiveMembership, requireActor, requireCasePermission, type Actor, ty
 import { audit, outbox } from './audit.js';
 import { conflict, forbidden, HttpError, newId, notFound } from '../security.js';
 import { textPdf } from '../samplePdf.js';
+import { feeAgreementBlocker, mandateLine, onCargoPaymentConfirmed } from './brokerage.js';
 
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
 const SELLER_SIDE = new Set(['supplier', 'seller_finance']);
@@ -354,7 +355,8 @@ export async function dossierFor(q: Queryable, access: CaseAccess, caseId: strin
       state: i < stepIndex || d.status === 'Closed' ? 'done' : i === stepIndex ? 'current' : 'todo',
       blocked: i === stepIndex + 1 && (d.exceptions.some((e) => e.status === 'open')) ? 'An open exception blocks this step' : null,
     })),
-    mandate: 'No brokerage mandate on this case; DGT earns no transaction commission. Platform fees are kept separately and are not part of this dossier.',
+    mandate: (await mandateLine(q, access, caseId)) ?? 'No brokerage mandate on this case; DGT earns no transaction commission. Platform fees are kept separately and are not part of this dossier.',
+    hasMandate: !!(await q.query(`SELECT 1 FROM brokerage_mandates WHERE case_id = $1`, [caseId])).rows.length,
     chosenRevision: { offerId: d.award.offerId, revisionId: d.award.revisionId, label: `v${d.award.revision}`, company: d.award.sellerOrg, selectedAt: d.award.selectedAt },
     contract: d.contract && cv ? {
       id: d.contract.id, status: d.contract.status, currentVersion: d.contract.currentVersion, state: contractState(d),
@@ -648,6 +650,8 @@ export async function signContract(db: Db, actor: Actor | null, caseId: string, 
       }
       if (side === 'buyer' && c.status !== 'Offer selected') throw conflict(ct.status === 'draft' ? 'The buyer cannot sign now.' : 'The buyer has already signed.');
       if (side === 'seller' && c.status !== 'Buyer signature recorded') throw conflict(ct.status === 'draft' ? 'The buyer signs first.' : 'The seller has already signed.');
+      // Milestone 5 (pilot): with a brokerage mandate, the seller countersigns only after the fee agreement is signed by all parties.
+      if (side === 'seller') { const blocked = await feeAgreementBlocker(q, caseId); if (blocked) throw conflict(blocked); }
       const cv = (await q.query<{ id: string }>(`SELECT id FROM contract_versions WHERE contract_id = $1 AND version = $2`, [ct.id, ct.current_version])).rows[0];
       const m = a.memberships.find((x) => x.organization_id === access.organizationId)!;
       const evidence = `${SIMULATED_SIGNATURE}. ${a.fullName} typed their name and confirmed signing contract v${ct.current_version} of ${caseId} for ${m.organization_name}.`;
@@ -953,6 +957,8 @@ export async function recordReceipt(db: Db, actor: Actor | null, caseId: string,
         : `${a.fullName.split(' ')[0]} matched receipt ${bankRef} (${money(currency, amount)}). ${money(currency, bal)} is still outstanding; payment shortfall exception assigned to ${rev?.name ?? 'the operator'}, closure blocked.`;
       const r = await commit(q, a, caseId, c, paid ? 'Payment confirmed' : null, paid ? 'payment_confirmed' : 'receipt_matched_partial', message,
         { details: { receipt_id: receiptId, amount, currency, balance: bal, exception_id: exceptionId } });
+      // Milestone 5 (pilot): the cargo payment confirmed is the earning event of a brokerage mandate (same transaction).
+      if (paid) await onCargoPaymentConfirmed(q, a, caseId, valueDate, r.version);
       const buyer = r.dossier.people.buyer;
       if (paid && rev) {
         await outbox(q, {

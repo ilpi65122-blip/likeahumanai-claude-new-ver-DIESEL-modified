@@ -3,6 +3,7 @@ import { loadEnvFile, readConfig } from './config.js';
 import { migrate } from './db.js';
 import { openDatabase } from './open.js';
 import { isSeeded, seed, seedMilestone2 } from './seed.js';
+import { PILOT_CASE_ID, seedPilot } from './seedPilot.js';
 import { buildServer } from './server.js';
 import { accountsTable } from './accounts.js';
 import { upgradeAwardedCases } from './services/settlement.js';
@@ -19,6 +20,8 @@ if (!(await isSeeded(db))) {
 } else if (await db.tx((q) => seedMilestone2(q))) {
   console.log('Added the milestone 2 sample records (RFQ and offers on DGT-2027-027).');
 }
+// Milestone 5: the first pilot cargo, added to a database created by an earlier milestone.
+if (await db.tx((q) => seedPilot(q))) console.log(`Added the first pilot cargo ${PILOT_CASE_ID} (Ronifica, Santos, Mr WHO) with DGT's brokerage mandate.`);
 // Milestone 3: a case awarded in milestone 2 gets its draft contract and the new next action.
 const upgraded = await upgradeAwardedCases(db);
 if (upgraded) console.log(`Drafted the contract for ${upgraded} awarded case(s) (milestone 3).`);

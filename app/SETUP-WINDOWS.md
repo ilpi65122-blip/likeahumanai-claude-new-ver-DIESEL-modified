@@ -12,6 +12,19 @@ drafts that a person must approve, delivers approved notifications through a sim
 and sends unclear emails to the operator for manual review. Plus backup and an isolated restore.
 Everything is fictional. Nothing is deployed, sent or paid, and no real email is received or sent.
 
+## Already ran milestone 4? Get milestone 5, the first pilot cargo (3 commands)
+
+Stop the app (Ctrl+C) if it is running, then in PowerShell, in the repo folder:
+
+```powershell
+git fetch origin; git checkout pilot-broker; git pull
+cd app; npm install; npm start
+```
+
+No reset is needed: on start the app adds the pilot case `DGT-2027-P01` (Ronifica, Santos, Mr WHO) with DGT's brokerage
+mandate to your existing data. Walk through it in section 5e. (Once the milestone is approved it is on `main` and the
+first line becomes `git checkout main; git pull`.)
+
 ## Already ran milestone 3? Get milestone 4 (two windows)
 
 Stop the app (Ctrl+C) if it is running, then in PowerShell, in the repo folder:
@@ -202,6 +215,23 @@ Stop the copy with Ctrl+C. The copy shows JARVIS as offline: no JARVIS is connec
 If a file in the JARVIS inbox is not a usable email (for example a sample file copied by hand with a broken attachment),
 JARVIS moves it to `app\.jarvis\mailbox\rejected` with the reason and carries on; the mailbox page lists it under
 "Set aside". `npm run db:reset` does not empty the mailbox folders; delete `app\.jarvis\mailbox` to start them fresh.
+
+## 5e. Try milestone 5: the first pilot cargo with DGT as broker (about 10 minutes)
+
+All terms are working assumptions and the people are placeholder accounts (test password as above).
+
+1. Sign in as **signatory@santos.example**. Open case **DGT-2027-P01**, then **Open the brokerage record**: Santos pays
+   USD 2.00/t on the accepted quantity, DGT 25 %, Ronifica 75 %, earned when the cargo payment is confirmed, due 15 days later.
+   Type `Santos Signatory`, tick the box and **Record fee agreement signature**.
+2. Sign in as **who@mrwho.example** (buyer). Open the case, review Santos's v1 and select it, then sign the contract as `Mr WHO`.
+   The buyer sees no commission figures, only that a seller-paid mandate exists.
+3. As Santos Signatory, try to countersign the contract: it is refused until DGT and Ronifica have signed the fee agreement.
+4. Sign in as **desk@ronifica.example**: the brokerage record shows Ronifica's own share only. Sign it as `Ronifica Desk`.
+   Then as **iris.chen@dgt.example**, sign it as `Iris Chen`. Now Santos Signatory can countersign.
+5. Finish the cargo as in 5c with the pilot people: Santos Signatory records discharge (Buenos Aires, 20–30 April 2027,
+   25,000 t), Mr WHO confirms delivery, **finance@santos.example** issues the invoice (USD 18,625,000) and records the receipt.
+6. Open the brokerage record as Iris: DGT's fee invoice USD 12,500 and Ronifica's statement USD 37,500, due 15 days after
+   the receipt's value date. Iris confirms DGT's fee received; Ronifica confirms its own. The mandate shows "Commission paid".
 
 ## 6. Run the tests
 
