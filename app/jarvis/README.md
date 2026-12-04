@@ -1,12 +1,45 @@
-# JARVIS (VPS 2) — not built yet
+# JARVIS (VPS 2) — milestone 4
 
-JARVIS is milestone 4 (`Diesel-Global-Trading-2027/CLAUDE-PROJECT-INSTRUCTIONS.txt`). It will be a separately
-deployable service with no direct database access. It will read events from the platform through a scoped API and event
-queue and create tasks and drafts for a human reviewer.
+JARVIS is a separate program (`npm run jarvis`). In production it would run on its own server (VPS 2). It has **no
+database access**: everything it reads or writes goes through the platform's scoped service API under `/jarvis/v1`,
+authorised by a service token. Humans decide; JARVIS only prepares tasks and drafts and delivers what a person approved.
 
-What milestone 1 already prepares on the platform side (`app/platform`):
+Everything here is a **simulation**: the mailbox is a folder on this computer, no real email is read or sent, and the
+checks are plain rules (no outside AI). All people, companies and amounts are fictional (case `DGT-2027-027`).
 
-- `outbox_events`: every outbound message is written in the same database transaction as the state change and its
-  audit entry, with event ID, case ID, entity version and type. In milestone 1 every message stays `preview_only`
-  (shown at `/dev/outbox`), because live messaging is disabled until the owner authorizes it.
-- `audit_log`: actor, time, reason, prior and new state and case version for each transition.
+## What it does
+
+| Agent | Reads | Produces |
+|---|---|---|
+| Inbox agent | `.jarvis/mailbox/inbox/*.json` (simulated emails) | Sends each email and its attachments to the platform. The platform matches the sender to a named account with access to the one case ID in the subject; anything else goes to **manual review** with a reason. |
+| Document agent | Offer revisions and emailed attachments, via the API | Checks a specification sheet (readable PDF, case ID, sulfur limit, quantity) and compares a new revision with the earlier one. Findings go into a task and a draft for the reviewer. |
+| Operations agent | Committed case events | Hand-over notes and "queue clear" tasks when the case moves on. Acts only if the event's case version is still current. |
+| Delivery | Approved notifications | Sends to the simulated provider (`.jarvis/mailbox/sent`). Before each send it looks the message up by its notification ID, so a retry never sends twice. Failed sends wait twice as long each time, then stop as "gave up" for the operator to retry. |
+
+## Safety rules (tested)
+
+- Events are acknowledged only after they were handled. If JARVIS stops in between, the event comes again on restart;
+  unique keys on tasks, drafts and notifications mean it changes nothing twice.
+- A draft is sent only after a named reviewer approves it on the platform. At approval the platform checks again that
+  the recipient still has access to the case; if not, the draft is blocked.
+- JARVIS cannot award, sign, accept delivery, confirm payment, admit a company or change bank details.
+- The trade desk keeps working when JARVIS is stopped. The JARVIS page then shows it as offline.
+
+## Run
+
+See `app/SETUP-WINDOWS.md`, section 5d. In short, two windows:
+
+```powershell
+npm run dev       # window 1: the platform on http://localhost:3000
+npm run jarvis    # window 2: JARVIS; its mailbox page is on http://localhost:3100
+```
+
+Settings are in `app/.env.example` (JARVIS section). The service token is created by the platform on first start at
+`app/.jarvis/service-token`; JARVIS reads it from there. Never commit it.
+
+## Files
+
+- `src/main.ts` start-up; `src/worker.ts` the loop (heartbeat, inbox, events, acknowledgement).
+- `src/agents.ts` the three agents and delivery; `src/checks.ts` sheet checks and revision comparison; `src/pdf.ts` PDF text.
+- `src/provider.ts` the simulated mailbox (inbox, processed, sent, failure modes); `src/page.ts` its local page.
+- `src/api.ts` the client for the platform's `/jarvis/v1` API. The contract is in `app/docs/api-contract.md`, "Milestone 4".
