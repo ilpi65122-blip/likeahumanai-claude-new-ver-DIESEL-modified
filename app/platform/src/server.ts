@@ -12,6 +12,7 @@ import { actorFromSession } from './services/auth.js';
 import { HttpError } from './security.js';
 import { apiRoutes } from './routes/api.js';
 import { pageRoutes } from './routes/pages.js';
+import { jarvisApiRoutes, jarvisServiceRoutes } from './routes/jarvis.js';
 import { errorPage } from './views/pages.js';
 import { page } from './views/layout.js';
 
@@ -49,6 +50,10 @@ export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
   app.addHook('onRequest', async (req) => {
     req.sessionToken = req.cookies[SESSION_COOKIE];
     req.actor = await actorFromSession(ctx.db, req.sessionToken);
+    // Milestone 4: the JARVIS service token works on the JARVIS API only, never on partner pages or routes.
+    if (req.headers.authorization && !req.url.startsWith('/jarvis/v1/')) {
+      throw new HttpError(403, 'The JARVIS service token is valid only on the JARVIS API.', 'forbidden');
+    }
   });
 
   // CSRF: signed-in writes need the session's token; public writes must come from this site.
@@ -81,14 +86,14 @@ export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
     const status = error instanceof HttpError ? error.status : error.statusCode && error.statusCode < 500 ? error.statusCode : 500;
     const message = status >= 500 ? 'Something went wrong on the server.' : error.message;
     if (status >= 500) console.error(error);
-    if (req.url.startsWith('/api/')) {
+    if (req.url.startsWith('/api/') || req.url.startsWith('/jarvis/')) {
       return reply.code(status).send({ error: { code: error.code ?? 'error', message, fields: error.fields } });
     }
     return reply.code(status).type('text/html; charset=utf-8').send(page(errorPage(status, message, req.actor), { title: 'Error', actor: req.actor, devPreview: ctx.config.devPreview }));
   });
 
   app.setNotFoundHandler((req, reply) => {
-    if (req.url.startsWith('/api/')) return reply.code(404).send({ error: { code: 'not_found', message: 'Not found.' } });
+    if (req.url.startsWith('/api/') || req.url.startsWith('/jarvis/')) return reply.code(404).send({ error: { code: 'not_found', message: 'Not found.' } });
     return reply.code(404).type('text/html; charset=utf-8').send(page(errorPage(404, 'This page does not exist.', req.actor), { title: 'Not found', actor: req.actor, devPreview: ctx.config.devPreview }));
   });
 
@@ -102,6 +107,8 @@ export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
   app.get('/health', async () => ({ ok: true, database: ctx.db.label, liveMessaging: false, payments: false, deployment: false }));
 
   await app.register(async (api) => apiRoutes(api, ctx), { prefix: '/api' });
+  await app.register(async (api) => jarvisApiRoutes(api, ctx), { prefix: '/api' });
+  await app.register(async (api) => jarvisServiceRoutes(api, ctx), { prefix: '/jarvis/v1' });
   await app.register(async (pages) => pageRoutes(pages, ctx));
   return app;
 }

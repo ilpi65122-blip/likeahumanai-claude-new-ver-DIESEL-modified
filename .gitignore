@@ -16,3 +16,8 @@ pgdata/
 
 # Claude desktop worktrees
 .claude/worktrees/
+
+# Milestone 4: JARVIS token and simulated mailbox, backups and restored copies (local only)
+.jarvis/
+backups/
+restored/

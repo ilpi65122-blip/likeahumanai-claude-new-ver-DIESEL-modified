@@ -33,6 +33,8 @@ export interface Config {
   /** Live messaging, payments and deployment stay off until the owner authorizes them. */
   liveMessaging: false;
   payments: false;
+  /** Milestone 4: the JARVIS service token (JARVIS_SERVICE_TOKEN, or generated once into app/.jarvis/service-token). */
+  jarvisToken?: string;
 }
 
 export function readConfig(env = process.env): Config {
@@ -50,6 +52,7 @@ export function readConfig(env = process.env): Config {
     fixedToday: /^\d{4}-\d{2}-\d{2}$/.test(env.DGT_TODAY ?? '') ? env.DGT_TODAY : undefined,
     liveMessaging: false,
     payments: false,
+    jarvisToken: env.JARVIS_SERVICE_TOKEN || undefined,
   };
 }
 
@@ -57,3 +60,7 @@ export const tankerImagePath = path.join(repoRoot, 'Diesel-Global-Trading-2027',
 
 /** Today's date (UTC, YYYY-MM-DD): offer validity and RFQ deadlines are whole days. */
 export const todayOf = (config: Pick<Config, 'fixedToday'>) => config.fixedToday ?? new Date().toISOString().slice(0, 10);
+
+/** Local demo: JARVIS and the platform share one generated token file (ignored by Git). Never commit a token. */
+export const jarvisDir = path.join(appRoot, '.jarvis');
+export const jarvisTokenFile = path.join(jarvisDir, 'service-token');

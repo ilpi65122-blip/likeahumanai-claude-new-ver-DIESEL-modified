@@ -5,6 +5,7 @@ import type { Db, Queryable } from './db.js';
 import { CASE_ROLE_PERMISSIONS, COMPANY_ADMIN_PERMISSIONS, DEFAULT_MEMBER_PERMISSIONS, OPERATOR_PERMISSIONS } from './authz.js';
 import { hashPassword, newToken, sha256 } from './security.js';
 import { sampleSpecificationPdf } from './samplePdf.js';
+import { outbox } from './services/audit.js';
 
 export const CASE_ID = 'DGT-2027-027';
 
@@ -94,6 +95,10 @@ export async function seed(db: Db, password: string): Promise<{ pendingApplicati
     }
 
     await seedMilestone2(q);
+
+    // Milestone 4: one internal event, so JARVIS checks the seeded offers on a fresh demo ("Attachment check" on v1).
+    await outbox(q, { type: 'case.seeded', caseId: CASE_ID, entityType: 'case', entityId: CASE_ID, subject: 'Internal event: sample case seeded',
+      body: 'Internal event for JARVIS (not a message).', internal: true });
 
     // Revoked member (fictional test data): Iris revoked Tom Ash's Delta Fuels membership.
     await q.query(`UPDATE memberships SET status = 'revoked', status_reason = 'Left Delta Fuels (fictional test data).' WHERE id = 'mem_tom'`);

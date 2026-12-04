@@ -47,15 +47,17 @@ export interface OutboxInput {
   subject: string;
   body: string;
   linkPath?: string;
+  /** Milestone 4: an internal event for JARVIS only (no recipient, never shown as a message). */
+  internal?: boolean;
 }
 
 /** Writes the message that would be sent. Live messaging is disabled: it only appears in the local preview. */
 export async function outbox(q: Queryable, e: OutboxInput): Promise<string> {
   const id = newId('evt');
   await q.query(
-    `INSERT INTO outbox_events (id, type, case_id, entity_type, entity_id, entity_version, recipient_name, recipient_email, subject, body, link_path)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-    [id, e.type, e.caseId ?? null, e.entityType, e.entityId, e.entityVersion ?? 1, e.recipientName ?? null, e.recipientEmail ?? null, e.subject, e.body, e.linkPath ?? null],
+    `INSERT INTO outbox_events (id, type, case_id, entity_type, entity_id, entity_version, recipient_name, recipient_email, subject, body, link_path, internal)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+    [id, e.type, e.caseId ?? null, e.entityType, e.entityId, e.entityVersion ?? 1, e.recipientName ?? null, e.recipientEmail ?? null, e.subject, e.body, e.linkPath ?? null, e.internal ?? false],
   );
   return id;
 }
@@ -72,7 +74,7 @@ export async function listAudit(q: Queryable, limit = 200) {
 export async function listOutbox(q: Queryable) {
   const { rows } = await q.query(
     `SELECT id, type, case_id, entity_type, entity_id, recipient_name, recipient_email, subject, body, link_path, delivery, created_at
-       FROM outbox_events ORDER BY created_at DESC, id DESC`,
+       FROM outbox_events WHERE NOT internal ORDER BY created_at DESC, id DESC`,
   );
   return rows;
 }

@@ -6,6 +6,8 @@ import { isSeeded, seed, seedMilestone2 } from './seed.js';
 import { buildServer } from './server.js';
 import { accountsTable } from './accounts.js';
 import { upgradeAwardedCases } from './services/settlement.js';
+import { registerServiceToken } from './services/jarvis.js';
+import { ensureJarvisToken } from './jarvisToken.js';
 
 loadEnvFile();
 const config = readConfig();
@@ -20,6 +22,9 @@ if (!(await isSeeded(db))) {
 // Milestone 3: a case awarded in milestone 2 gets its draft contract and the new next action.
 const upgraded = await upgradeAwardedCases(db);
 if (upgraded) console.log(`Drafted the contract for ${upgraded} awarded case(s) (milestone 3).`);
+// Milestone 4: the JARVIS service token (hash stored; the token itself never goes to Git).
+const jt = ensureJarvisToken(config);
+await registerServiceToken(db, jt.token);
 const app = await buildServer({ db, config });
 await app.listen({ port: config.port, host: config.host });
 const url = `http://localhost:${config.port}`;
@@ -27,6 +32,7 @@ console.log(`\nDiesel Global Trading 2027 is running at ${url}`);
 console.log(`Database: ${db.label}`);
 console.log('Live messaging, payments and deployment: OFF (messages appear only in the local preview).');
 if (config.devPreview) console.log(`Local message preview: ${url}/dev/outbox`);
+console.log(`JARVIS: start it in a second window with "npm run jarvis" (service token from ${jt.source}). The platform works without it.`);
 console.log(`\n${accountsTable(config.seedPassword)}\n\nPress Ctrl+C to stop.`);
 
 const stop = async () => {

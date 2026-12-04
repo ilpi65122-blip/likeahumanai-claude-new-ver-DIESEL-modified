@@ -2,6 +2,7 @@
 // correction requests and one award. Every write checks membership, case access and action permission
 // on the server, and saves the case status, the audit entry and the outbound message in one transaction.
 // Rules: Diesel-Global-Trading-2027/CLAUDE.md, "Workflow and dashboard behavior" steps 1-3, "Relational model".
+import { emailedSpecFile } from './jarvis.js';
 import type { Db, Queryable } from '../db.js';
 import {
   CASE_ROLE_PERMISSIONS, isActiveMembership, requireActor, requireCasePermission,
@@ -443,6 +444,21 @@ export function specFileFrom(b: Record<string, unknown>): SpecFile | null {
   return null;
 }
 
+/** Milestone 4: the sheet may come from an emailed attachment of the same company ("Submit v2 with this attachment"). */
+async function specFileOrEmailed(q: Queryable, access: CaseAccess, caseId: string, b: Record<string, unknown>) {
+  const file = specFileFrom(b);
+  const attId = str(b.specification_document_id);
+  if (file || !attId) return { file, emailed: null };
+  const emailed = await emailedSpecFile(q, access, caseId, attId);
+  return { file: { filename: emailed.filename, content: emailed.content } as SpecFile, emailed };
+}
+
+async function markEmailedUsed(q: Queryable, emailed: { id: string } | null, revId: string) {
+  if (!emailed) return;
+  const r = await q.query(`UPDATE inbound_attachments SET used_by_revision_id = $2 WHERE id = $1 AND used_by_revision_id IS NULL RETURNING id`, [emailed.id, revId]);
+  if (!r.rows.length) throw conflict('This emailed attachment is already part of a revision.');
+}
+
 async function insertRevision(q: Queryable, a: Actor, caseId: string, offerId: string, org: { id: string; name: string }, revision: number,
   r: ReturnType<typeof parseRevision>, file: SpecFile | null) {
   const revId = newId('rev');
@@ -477,7 +493,7 @@ export async function submitOffer(db: Db, actor: Actor | null, caseId: string, b
   const b = (body ?? {}) as Record<string, unknown>;
   return db.tx(async (q) => {
     const access = await requireCasePermission(q, a, caseId, 'offer.submit');
-    const file = specFileFrom(b);
+    const { file, emailed } = await specFileOrEmailed(q, access, caseId, b);
     const r = parseRevision(b, today, file);
     const c = await lockCase(q, caseId, b.expected_version);
     const rfq = await loadRfq(q, caseId);
@@ -491,6 +507,7 @@ export async function submitOffer(db: Db, actor: Actor | null, caseId: string, b
     await q.query(`INSERT INTO offers (id, rfq_id, case_id, organization_id, status, current_revision) VALUES ($1, $2, $3, $4, 'under_review', 1)`,
       [offerId, rfq.id, caseId, org.id]);
     const { revId, specDocId } = await insertRevision(q, a, caseId, offerId, org, 1, r, file);
+    await markEmailedUsed(q, emailed, revId);
     const buyer = await buyerOf(q, rfq);
     const version = await changeCase(q, a, caseId, c, {
       status: 'Offer under review', responsibleUserId: rfq.created_by, responsibleLabel: `Buyer · ${buyer.full_name} · ${buyer.organization}`,
@@ -515,7 +532,7 @@ export async function reviseOffer(db: Db, actor: Actor | null, caseId: string, o
     const offer = (await loadOffers(q, caseId)).find((o) => o.id === offerId);
     if (!offer) throw notFound('Offer not found.');
     if (offer.organization_id !== access.organizationId) throw forbidden('You can only revise your own company’s offer.');
-    const file = specFileFrom(b);
+    const { file, emailed } = await specFileOrEmailed(q, access, caseId, b);
     const r = parseRevision(b, today, file);
     const c = await lockCase(q, caseId, b.expected_version);
     const rfq = (await loadRfq(q, caseId))!;
@@ -530,6 +547,7 @@ export async function reviseOffer(db: Db, actor: Actor | null, caseId: string, o
     const revision = fresh.current_revision + 1;
     const org = { id: offer.organization_id, name: offer.organization_name };
     const { revId, specDocId } = await insertRevision(q, a, caseId, offerId, org, revision, r, file);
+    await markEmailedUsed(q, emailed, revId);
     await q.query(`UPDATE offers SET status = 'under_review', current_revision = $2, status_reason = NULL, updated_at = now() WHERE id = $1`, [offerId, revision]);
     const buyer = await buyerOf(q, rfq);
     const version = await changeCase(q, a, caseId, c, {

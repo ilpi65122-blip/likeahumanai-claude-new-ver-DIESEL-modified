@@ -1,0 +1,9 @@
+{
+  "fictional": true,
+  "messageId": "<sample-a-leon-specification@mail.simulated>",
+  "from": "leon.hart@northquay.example",
+  "to": "cases@dgt.example",
+  "subject": "DGT-2027-027 specification sheet",
+  "body": "Hello,\n\nPlease find attached the diesel specification sheet for DGT-2027-027. Price and dates are unchanged.\n\nLeon Hart, North Quay (fictional)",
+  "attachments": [{ "filename": "DGT-2027-027-specification-sheet.pdf", "mimeType": "application/pdf", "file": "../DGT-2027-027-specification-sheet-emailed-FICTIONAL.pdf" }]
+}

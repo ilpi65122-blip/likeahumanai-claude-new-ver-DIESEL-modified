@@ -1,4 +1,4 @@
-# API contract — milestones 1 to 3 (admission and sign-in; RFQs, offers, corrections and award; contract, delivery, invoice and payment matching)
+# API contract — milestones 1 to 4 (admission and sign-in; RFQs, offers, corrections and award; contract, delivery, invoice and payment matching; JARVIS email intake, drafts, review and safe retries)
 
 Platform server (VPS 1). JSON over HTTP. All data is fictional (case `DGT-2027-027`).
 Business rules: `Diesel-Global-Trading-2027/CLAUDE.md`. Job: `instruction.md`.
@@ -326,3 +326,90 @@ discharge form (multipart), acceptance and discrepancy forms, exceptions with th
 receipt form (multipart), closure checks with the close button. Page forms post to the same paths without `/api` and redirect back.
 Sample files: `app/samples/DGT-2027-027-discharge-record-FICTIONAL.pdf`, `...-bank-statement-full-FICTIONAL.pdf`,
 `...-bank-statement-part-FICTIONAL.pdf` (USD 10,000,000), `...-bank-statement-rest-FICTIONAL.pdf` (USD 7,750,000).
+
+## Milestone 4: JARVIS email intake, attachment checks, source-linked drafts, human review and safe retries
+
+JARVIS (VPS 2) is a separate program (`npm run jarvis`, `app/jarvis/`). It has **no database access**: it uses only the
+scoped JARVIS API below with a service token. All email is **simulated** (local folders, nothing received or sent).
+
+### Service token
+- `Authorization: Bearer TOKEN` on `/jarvis/v1/*`. Token from `JARVIS_SERVICE_TOKEN`, or generated once by the platform into
+  `app/.jarvis/service-token` (ignored by Git). Only the SHA-256 hash is stored (`service_tokens`).
+- No or wrong token on `/jarvis/v1/*`: 401. Any `Authorization` header on another route (pages, `/api/*`): 403
+  `forbidden` ("The JARVIS service token is valid only on the JARVIS API").
+- The service account is the user `usr_jarvis` ("JARVIS · service account"): no password, no membership, no sign-in.
+
+### Scoped JARVIS API (`/jarvis/v1`, service token only)
+| Route | Purpose |
+|---|---|
+| `GET /events?after=SEQ&limit=N` | Committed events in order: `{cursor, events:[{id, seq, type, caseId, caseVersion, entityType, entityId, entityVersion, internal, createdAt}]}`. Without `after`: from the platform-kept cursor. Never recipients or bodies. |
+| `POST /events/:id/ack` `{result}` | Marks the event handled once (`jarvis_event_acks`), writes one audit entry `event_handled`, moves the cursor. Again: 200 `{duplicate:true}`, nothing new. |
+| `POST /heartbeat` | Last heartbeat; after 60 s without one the JARVIS screen shows "offline". |
+| `GET /cases/:id/context` | Status, version, responsible person, next action, request terms, offers and revisions (no invoices, receipts or bank details), people on the case. |
+| `GET /documents/:id` | Offer specification sheets only (base64 + SHA-256). Any other document: 403. |
+| `POST /inbound` | One simulated email `{providerMessageId, from, to, subject, body, receivedAt, attachments:[{filename, mimeType, contentBase64, check}]}`. 201 new, 200 `{duplicate:true}` for a known provider message ID. Answer `{emailId, status: matched|manual_review, caseId, reason}`. |
+| `GET /inbound/:id` | The stored email and its original attachments. |
+| `POST /tasks` | A task and at most one draft (see below). 201 new, 200 `{duplicate:true}` with the existing task. |
+| `GET /notifications/:id` | An approved notification to deliver. Rechecks the recipient's access: lost access marks it failed. |
+| `POST /notifications/:id/attempts` `{attemptKey, result, providerMessageId, detail}` | One delivery attempt per key. `delivered`/`receipt_found` → delivered (once); `timeout`/`refused`/`receipt_missing` recorded; `gave_up` → failed. |
+| `GET /admin/backup` | Every table (consistent snapshot) for `npm run backup`. This computer (127.0.0.1) only. |
+
+### Event queue
+- `outbox_events` gains `seq` (order), `case_version` (filled by trigger from the case in the same transaction) and `internal`.
+  Internal events (`case.seeded`, `inbound.matched`, `jarvis.notification_retry`) have no recipient and never appear in `/dev/outbox`.
+- Seed and reset write `case.seeded`; an upgraded milestone 3 database starts the cursor at its newest event.
+
+### Email intake (inbox agent)
+- Verified sender = an active user (active membership, approved company) with an active buyer, supplier or seller finance
+  assignment on the **one** case ID (`DGT-YYYY-NNN`) named in the subject or text.
+- Manual review (operator) when: unknown address; no case ID; more than one case ID; the sender has no assignment on that
+  case (same wording whether or not the case exists); an attachment is empty, over 10 MB, not a PDF, or an unreadable PDF.
+- Attachments are stored unchanged with SHA-256 (`inbound_attachments`). Nothing from an email changes an offer, revision,
+  status, signature, delivery, invoice or payment.
+- `POST /api/jarvis/emails/:id/link` `{case_id, sender_user_id, note, expected_version}` (operator): the email continues like a
+  verified one (`inbound.matched`). `POST /api/jarvis/emails/:id/dismiss` `{reason, expected_version}` (operator).
+
+### Tasks and drafts (document and operations agents)
+| Task kind | Source key (unique with kind) | Seen by | Draft | Reviewer → audience |
+|---|---|---|---|---|
+| `attachment_check` | `rev:REVISION` | operator, buyer, that offer's company | `correction_request` | buyer → the revision's submitter |
+| `revision_comparison` | `rev:REVISION` | operator, buyer, that offer's company | `revision_comparison` | buyer → buyer ("Mark as read") |
+| `evidence_received` | `email:EMAIL` | operator, the sender's company (buyer only if the buyer sent it) | `evidence_received` | sender → sender ("Mark as read"; link to submit the next revision with the attachment) |
+| `case_handoff` | `CASE@vVERSION` | operator | `case_handoff` | operator → the responsible person |
+| `queue_clear` | `CASE:closed` | operator, buyer | none | — |
+- The platform decides the source key, visibility and reviewer; JARVIS proposes only text and findings. Broker, revoked and
+  unrelated accounts see no JARVIS items; a rival supplier never sees another company's tasks, drafts or emails.
+- Each task and draft carries its sources (event, email, attachment, revision, document) and findings
+  (`matches` / `differs` / `not_found` / `ok` / `problem`).
+
+### Human review (`/api/jarvis`, signed-in people; same rules on the `/jarvis` page)
+- `GET /api/jarvis` the items the signed-in person may see. `?case=ID` for one case.
+- `POST /api/jarvis/drafts/:id/approve` `{expected_version, subject?, body?}`: only the assigned reviewer with current case access
+  (403 otherwise); stale version 409; already decided 409. Results: `approved` (one `jarvis_notifications` row + one
+  `jarvis.notification` outbox message, preview only, in one transaction), `noted` (self drafts), `superseded` (correction
+  no longer needed). Recipient without access: 409 `recipient_no_access`, draft marked `blocked`, nothing sent.
+- `POST /api/jarvis/drafts/:id/reject` `{reason (5–1,000), expected_version}`.
+- `POST /api/jarvis/notifications/:id/retry` `{expected_version}` (operator, failed only): queued again with an internal retry event.
+- `GET /api/jarvis/attachments/:id`: the sender's company and the operator.
+- Offers: `POST /cases/:id/offers` and `.../revisions` accept `specification_document_id` (an emailed attachment of the
+  submitting company on this case, not used before) instead of a file. 422 otherwise.
+
+### Delivery and retries (JARVIS)
+- Before every send JARVIS asks the simulated provider for a receipt with the notification ID as idempotency key; found →
+  `receipt_found`, not sent again. Timeouts and refusals are retried with a doubling wait (`JARVIS_RETRY_BASE_MS`, default
+  1 s) up to `JARVIS_MAX_TRIES` (5), then `gave_up` → "Delivery failures and retries" for the operator.
+- `SIMULATE_SEND_FAILURE=none|timeout_after_send|refuse` (or the switch on http://localhost:3100).
+- An event is acknowledged only after it was handled. `JARVIS_CRASH_AFTER=task_saved` stops JARVIS after a saved task and
+  before the ack (restart test); the replay on restart creates nothing new.
+
+### Backup and isolated restore
+- `npm run backup` (platform running): `app/backups/backup-DATE/` with `tables/*.json`, `files/...` (every stored document and
+  emailed attachment) and `manifest.json` with SHA-256 of each file.
+- `npm run restore -- FOLDER`: checks every checksum (any difference: refused), loads into a NEW PGlite folder
+  `app/restored/restore-DATE/` (or `RESTORE_DATABASE_URL`, never the working database) and starts that copy on port 3200
+  (`RESTORE_PORT`). Sign-ins are not restored.
+
+### Pages
+`/jarvis` (all signed-in members with an active membership): JARVIS status, Drafts / approval queue, Incoming tasks, Source
+documents; operator also Manual review and Delivery failures and retries. Case page: JARVIS panel. Trade desk: JARVIS counts.
+Simulated mailbox: http://localhost:3100 (JARVIS program).

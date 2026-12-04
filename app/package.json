@@ -1,7 +1,7 @@
 {
   "name": "dgt-2027-app",
   "version": "1.0.0",
-  "description": "Diesel Global Trading 2027 - platform (VPS 1). Milestones 1-3: company admission, partner sign-in, private RFQs, offers, corrections and award, contract, delivery, invoice and payment matching.",
+  "description": "Diesel Global Trading 2027 - platform (VPS 1) and JARVIS (VPS 2). Milestones 1-4: admission and sign-in; private RFQs, offers, corrections and award; contract, delivery, invoice and payment matching; JARVIS email intake, attachment checks, drafts, human review and safe retries (simulated email).",
   "scripts": {
     "start": "tsx platform/src/main.ts",
     "dev": "tsx watch platform/src/main.ts",
@@ -9,7 +9,10 @@
     "db:seed": "tsx platform/src/cli.ts seed",
     "db:reset": "tsx platform/src/cli.ts reset",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "jarvis": "tsx jarvis/src/main.ts",
+    "backup": "tsx platform/src/backup-cli.ts backup",
+    "restore": "tsx platform/src/backup-cli.ts restore"
   },
   "license": "UNLICENSED",
   "dependencies": {

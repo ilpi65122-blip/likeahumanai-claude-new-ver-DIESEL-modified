@@ -1,5 +1,6 @@
 // Milestone 2 screens: the RFQ, the offer comparison (buyer and operator), the supplier's own offer,
 // correction requests and selection. Plain HTML forms, no JavaScript.
+import { emailedChoice } from './jarvis.js';
 import type { Actor } from '../authz.js';
 import { fmtDate, fmtDateTime, fmtNumber, html, raw, type Raw } from './html.js';
 import { offerTeardown, revisionWipe } from './motion.js';
@@ -18,6 +19,10 @@ export interface CaseExtras {
   message?: string;
   /** Which form the errors belong to: 'invite', 'offer', 'correction:<offerId>', 'withdraw'. */
   form?: string;
+  /** Milestone 4: the JARVIS panel, and emailed attachments the supplier may use for its next revision. */
+  jarvis?: any;
+  emailed?: any[];
+  use?: string;
 }
 
 const statusClass = (s: string) => (s === 'selected' ? 'approved' : s === 'under_review' ? 'pending' : s === 'correction_requested' ? 'pending' : 'rejected');
@@ -194,6 +199,7 @@ function offerForm(view: any, actor: Actor, x: CaseExtras, o: any, last: any) {
     ${field('specification', 'Product specification (summary)', html`<textarea id="f-specification" name="specification" required ${inv(e, 'specification')}>${v.specification ?? ''}</textarea>`)}
     ${field('specification_file', 'Specification sheet (PDF, up to 5 MB)', html`<input type="file" id="f-specification_file" name="specification_file" accept="application/pdf,.pdf" ${inv(e, 'specification_file')}>`,
       'Required before the buyer can select your offer. A fictional sample is in the app folder: samples/DGT-2027-027-specification-sheet-FICTIONAL.pdf')}
+    ${emailedChoice(x.emailed ?? [], x.form === 'offer' ? x.values?.specification_document_id : x.use)}
     ${field('note', 'Note to the buyer (optional)', html`<input type="text" id="f-note" name="note" value="${v.note ?? ''}" maxlength="1000">`)}
     <div class="actions"><button class="btn gold" type="submit">${o ? 'Submit revised offer' : 'Submit offer'}</button></div>
   </form>`;

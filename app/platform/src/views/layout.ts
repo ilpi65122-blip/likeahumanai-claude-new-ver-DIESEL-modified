@@ -20,6 +20,7 @@ function nav(actor: Actor | null | undefined, current: string | undefined, devPr
   const ownOrg = actor.memberships.find((m) => isActiveMembership(m) && !m.is_operator_org);
   return html`<nav aria-label="Private workspace">
     ${link('/desk', 'Trade desk')}
+    ${actor.memberships.some(isActiveMembership) ? link('/jarvis', 'JARVIS') : ''}
     ${op ? link('/admin/applications', 'Applications') : ''}
     ${op ? link('/admin/companies', 'Partner CRM') : ownOrg ? link(`/company/${ownOrg.organization_id}`, 'Company') : ''}
     ${op ? link('/admin/invitations', 'Invitations') : ''}
@@ -53,8 +54,8 @@ ${o.flash ? html`<div class="flash ${o.flash.kind}" role="status">${o.flash.text
 ${body}
 </div></main>
 <footer class="site"><div class="wrap">
-  Diesel Global Trading 2027 · Milestone 3 pilot build · all people, companies, prices and dates are fictional.
-  Live messaging, payments and deployment are switched off: messages appear only in the local preview.
+  Diesel Global Trading 2027 · Milestone 4 pilot build · all people, companies, prices and dates are fictional.
+  Live messaging, payments and deployment are switched off: messages appear only in the local preview, and JARVIS email is simulated.
 </div></footer>
 </body>
 </html>`.value;

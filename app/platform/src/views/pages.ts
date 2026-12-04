@@ -1,3 +1,4 @@
+import { casePanel as jarvisPanel } from './jarvis.js';
 import { CASE_ROLE_LABELS, isActiveMembership, isOperator, type Actor } from '../authz.js';
 import { COMMERCIAL_ROLES, type ApplicationRow } from '../services/applications.js';
 import type { InvitationRow } from '../services/invitations.js';
@@ -212,7 +213,7 @@ export function errorPage(status: number, message: string, actor: Actor | null):
 
 /* ---------- Private: trade desk ---------- */
 
-export function deskPage(actor: Actor, cases: any[], operatorData?: { pending: ApplicationRow[]; counts: Record<string, number>; invitations: number }): Raw {
+export function deskPage(actor: Actor, cases: any[], operatorData?: { pending: ApplicationRow[]; counts: Record<string, number>; invitations: number }, jarvis?: { myDrafts: number; manualReview: number; failures: number }): Raw {
   const op = isOperator(actor, 'admission.review');
   const partnerMemberships = actor.memberships.filter((m) => !m.is_operator_org);
   const anyActive = actor.memberships.some(isActiveMembership);
@@ -256,7 +257,11 @@ export function deskPage(actor: Actor, cases: any[], operatorData?: { pending: A
         <p class="small">Introduction and acknowledgement only. No prices, files or settlement.</p><span style="color:var(--link);font-weight:600">Open introduction →</span></a>`)}</div>`
       : anyActive ? html`<p class="muted">No cases are assigned to you yet.</p>` : ''}
   </section>
-  <p class="small muted section">The next milestone adds JARVIS (email intake, drafts and safe retries).</p>`;
+  ${jarvis ? html`<section aria-labelledby="jv" class="section"><h2 id="jv">JARVIS</h2><div class="cards">
+    <div class="card"><p class="eyebrow">Drafts for your review</p><p class="serif" style="font-size:34px;margin:0">${jarvis.myDrafts}</p><a href="/jarvis#review">Open the approval queue</a></div>
+    ${op ? html`<div class="card"><p class="eyebrow">Manual review</p><p class="serif" style="font-size:34px;margin:0">${jarvis.manualReview}</p><p>emails from unknown senders or for an unclear case</p><a href="/jarvis#manual">Review emails</a></div>
+    <div class="card"><p class="eyebrow">Delivery failures</p><p class="serif" style="font-size:34px;margin:0">${jarvis.failures}</p><a href="/jarvis#failures">Retry deliveries</a></div>` : ''}
+  </div></section>` : ''}`;
 }
 
 export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw {
@@ -318,6 +323,7 @@ export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw
       ${view.history.map((h: any) => html`<li><time>${fmtDateTime(h.at)} · ${h.actor_label}</time>${h.details?.message ?? h.action}${h.new_status ? html` <span class="small" style="color:var(--desk-soft)">→ ${h.new_status}</span>` : ''}</li>`)}
     </ol></div></div>` : ''}
   </section>
+  ${extras.jarvis ? jarvisPanel(view, extras.jarvis) : ''}
   ${actor ? dossierSection(view, actor, extras) : ''}
   ${actor ? quotingSection(view, actor, extras) : ''}
   <p class="small muted section"><span class="sim">Fictional</span> All people, companies, prices and dates in ${view.id} are fictional. Nothing here is a real price, signature or payment.</p>`;

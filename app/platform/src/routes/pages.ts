@@ -2,7 +2,7 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../server.js';
 import { isLoopback, SESSION_COOKIE } from '../server.js';
-import { isOperator, requireActor, requireOperator, type Actor } from '../authz.js';
+import { getCaseAccess, isOperator, requireActor, requireOperator, type Actor } from '../authz.js';
 import { recordSignIn, signIn, signOut } from '../services/auth.js';
 import * as apps from '../services/applications.js';
 import * as invs from '../services/invitations.js';
@@ -10,6 +10,8 @@ import * as orgs from '../services/organizations.js';
 import * as cases from '../services/cases.js';
 import * as rfq from '../services/rfq.js';
 import * as stl from '../services/settlement.js';
+import * as jv from '../services/jarvis.js';
+import { jarvisPage } from '../views/jarvis.js';
 import { todayOf } from '../config.js';
 import { formFields } from '../server.js';
 import { newRfqPage, offerPage, type CaseExtras } from '../views/rfq.js';
@@ -45,6 +47,13 @@ const NOTICES: Record<string, string> = {
   invoiced: 'Cargo invoice issued.',
   receipt: 'Receipt matched to the invoice. No money moved through DGT.',
   closed: 'Case closed. The dossier is now read only.',
+  jv_approved: 'Draft approved. One notification is queued for JARVIS to deliver (simulated email, local preview only).',
+  jv_noted: 'Marked as read.',
+  jv_superseded: 'No longer needed: the offer is no longer under review on that revision. Nothing was sent.',
+  jv_rejected: 'Draft rejected. Nothing will be sent.',
+  jv_linked: 'Email linked to the case. JARVIS will check its attachments.',
+  jv_dismissed: 'Email dismissed.',
+  jv_retry: 'Delivery queued again. JARVIS checks the provider receipts before it sends.',
 };
 
 export async function pageRoutes(app: FastifyInstance, { db, config }: AppContext) {
@@ -154,20 +163,27 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
       const invitations = (await invs.listInvitations(db, actor)).filter((i) => i.status === 'pending' && !i.expired).length;
       operatorData = { pending: all.filter((a) => a.status === 'pending'), counts, invitations };
     }
-    return send(req, reply, 'Trade desk', v.deskPage(actor, myCases, operatorData), { current: '/desk' });
+    const jarvis = actor.memberships.some(isActiveMembership) ? await jv.deskCounts(db, actor) : undefined;
+    return send(req, reply, 'Trade desk', v.deskPage(actor, myCases, operatorData, jarvis), { current: '/desk' });
   });
 
   const today = () => todayOf(config);
   const caseView = async (actor: Actor, caseId: string, extras: CaseExtras = {}) => {
     const view: any = await cases.getCase(db, actor, caseId, today());
+    // Milestone 4: the JARVIS panel and the emailed attachments a supplier may use for its next revision.
+    if (view.scope === 'case') {
+      extras = { ...extras, jarvis: await jv.casePanel(db, actor, caseId) };
+      const access = await getCaseAccess(db, actor, caseId);
+      if (access?.permissions.includes('offer.submit')) extras.emailed = await jv.usableAttachments(db, access, caseId);
+    }
     const directory = view.rfq && view.permissions?.includes('rfq.invite') && view.rfq.status === 'open'
       ? await rfq.supplierDirectory(db, actor, caseId) : null;
     return v.casePage(view, actor, { ...extras, directory });
   };
-  app.get<{ Params: { id: string } }>('/cases/:id', async (req, reply) => {
+  app.get<{ Params: { id: string }; Querystring: { use?: string } }>('/cases/:id', async (req, reply) => {
     const actor = signedIn(req, reply);
     if (!actor) return reply;
-    return send(req, reply, `Case ${req.params.id}`, await caseView(actor, req.params.id));
+    return send(req, reply, `Case ${req.params.id}`, await caseView(actor, req.params.id, { use: typeof req.query.use === 'string' ? req.query.use : undefined }));
   });
 
   /* Milestone 2: RFQs, offers, corrections and award. Same services and checks as the API. */
@@ -340,5 +356,49 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
     if (!actor) return reply;
     requireOperator(actor, 'audit.view');
     return send(req, reply, 'Audit history', v.adminAuditPage(await listAudit(db, 300)), { current: '/admin/audit' });
+  });
+
+  /* Milestone 4: JARVIS screen. Same services and checks as /api/jarvis. */
+  const jarvisCases = async (actor: Actor) => {
+    if (!isOperator(actor, 'case.view_all')) return [];
+    const list = (await db.query<{ id: string }>('SELECT id FROM cases ORDER BY id')).rows;
+    const out = [];
+    for (const c of list) {
+      const people = (await db.query<{ id: string; name: string; role: string }>(
+        `SELECT u.id, u.full_name AS name, ca.case_role AS role FROM case_assignments ca JOIN users u ON u.id = ca.user_id
+          WHERE ca.case_id = $1 AND ca.status = 'active' AND ca.case_role IN ('buyer', 'supplier', 'seller_finance') ORDER BY u.full_name`, [c.id])).rows;
+      out.push({ id: c.id, people });
+    }
+    return out;
+  };
+  const jarvisView = async (actor: Actor, x = {}) => jarvisPage(actor, await jv.queueFor(db, actor), await jarvisCases(actor), x);
+  app.get('/jarvis', async (req, reply) => {
+    const actor = signedIn(req, reply);
+    if (!actor) return reply;
+    return send(req, reply, 'JARVIS', await jarvisView(actor), { current: '/jarvis' });
+  });
+  const jarvisAction = async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply, form: string,
+    run: (actor: Actor, body: Record<string, unknown>) => Promise<any>, notice: (r: any) => string, anchor: string) => {
+    const actor = requireActor(req.actor);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    try {
+      const r = await run(actor, body);
+      return reply.redirect(`/jarvis?notice=${notice(r)}${anchor}`, 303);
+    } catch (e) {
+      if (!isValidation(e)) throw e;
+      const { _csrf, ...values } = body;
+      return send(req, reply, 'JARVIS', await jarvisView(actor, { errors: e.fields, values, message: e.message, form }), { status: e.status, current: '/jarvis' });
+    }
+  };
+  type JP = { Params: { id: string } };
+  app.post<JP>('/jarvis/drafts/:id/approve', async (req, reply) => jarvisAction(req, reply, `draft:${req.params.id}`, (a, b) => jv.approveDraft(db, a, req.params.id, b), (r) => `jv_${r.status}`, '#review'));
+  app.post<JP>('/jarvis/drafts/:id/reject', async (req, reply) => jarvisAction(req, reply, `draft:${req.params.id}`, (a, b) => jv.rejectDraft(db, a, req.params.id, b), () => 'jv_rejected', '#review'));
+  app.post<JP>('/jarvis/emails/:id/link', async (req, reply) => jarvisAction(req, reply, `email:${req.params.id}`, (a, b) => jv.linkInbound(db, a, req.params.id, b), () => 'jv_linked', '#sources'));
+  app.post<JP>('/jarvis/emails/:id/dismiss', async (req, reply) => jarvisAction(req, reply, `email:${req.params.id}`, (a, b) => jv.dismissInbound(db, a, req.params.id, b), () => 'jv_dismissed', '#manual'));
+  app.post<JP>('/jarvis/notifications/:id/retry', async (req, reply) => jarvisAction(req, reply, `retry:${req.params.id}`, (a, b) => jv.retryNotification(db, a, req.params.id, b), () => 'jv_retry', '#failures'));
+  app.get<JP>('/jarvis/attachments/:id', async (req, reply) => {
+    if (!signedIn(req, reply)) return reply;
+    const f = await jv.downloadInboundAttachment(db, req.actor, req.params.id);
+    return reply.type(f.mimeType).header('Content-Disposition', `attachment; filename="${f.filename.replace(/["\r\n]/g, '')}"`).send(f.content);
   });
 }

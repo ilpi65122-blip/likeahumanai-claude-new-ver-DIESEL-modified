@@ -1,0 +1,9 @@
+{
+  "fictional": true,
+  "messageId": "<sample-b-unknown-sender@mail.simulated>",
+  "from": "sales@unknown-fuels.example",
+  "to": "cases@dgt.example",
+  "subject": "DGT-2027-027 better offer attached",
+  "body": "We can beat any price on your cargo. See attached.\n\n(Fictional test data: an unknown sender.)",
+  "attachments": [{ "filename": "offer.pdf", "mimeType": "application/pdf", "file": "../DGT-2027-027-specification-sheet-FICTIONAL.pdf" }]
+}

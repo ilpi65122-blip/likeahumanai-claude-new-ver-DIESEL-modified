@@ -1,0 +1,9 @@
+{
+  "fictional": true,
+  "messageId": "<sample-d-unreadable-attachment@mail.simulated>",
+  "from": "leon.hart@northquay.example",
+  "to": "cases@dgt.example",
+  "subject": "DGT-2027-027 sheet again",
+  "body": "Sending the sheet again.\n\nLeon Hart, North Quay (fictional; the attachment is not a readable PDF)",
+  "attachments": [{ "filename": "specification.pdf", "mimeType": "application/pdf", "file": "not-a-pdf-FICTIONAL.pdf" }]
+}

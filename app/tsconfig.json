@@ -9,5 +9,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["platform/src", "tests"]
+  "include": ["platform/src", "jarvis/src", "tests"]
 }

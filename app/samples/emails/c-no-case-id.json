@@ -1,0 +1,9 @@
+{
+  "fictional": true,
+  "messageId": "<sample-c-no-case-id@mail.simulated>",
+  "from": "leon.hart@northquay.example",
+  "to": "cases@dgt.example",
+  "subject": "Specification sheet",
+  "body": "Attached is the sheet you asked for.\n\nLeon Hart, North Quay (fictional; no case ID in this email)",
+  "attachments": [{ "filename": "specification.pdf", "mimeType": "application/pdf", "file": "../DGT-2027-027-specification-sheet-emailed-FICTIONAL.pdf" }]
+}
