@@ -8,7 +8,7 @@ import { audit } from '../services/audit.js';
 import { dropAll, migrate } from '../db.js';
 import { seed, SEED_ACCOUNTS } from '../seed.js';
 import { PILOT_ACCOUNTS } from '../seedPilot.js';
-import { SCENARIO_KEYS, type WorkspaceCtx } from '../views/jarvisWorkspace.js';
+import { SCENARIO_KEYS, VIEWS, type JarvisView, type WorkspaceCtx } from '../views/jarvisWorkspace.js';
 import * as apps from '../services/applications.js';
 import * as invs from '../services/invitations.js';
 import * as orgs from '../services/organizations.js';
@@ -419,31 +419,37 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
   const demoOn = (req: FastifyRequest) => config.devPreview && isLoopback(req.ip);
   const DEMO_IDS = [...SEED_ACCOUNTS.filter((a) => a.id !== 'usr_tom' && a.id !== 'usr_sofia'), ...PILOT_ACCOUNTS];
   const demoAccounts = () => DEMO_IDS.map((a) => ({ id: a.id, name: a.name, label: DEMO_LABELS[a.id] ?? a.title }));
-  const jarvisView = async (req: FastifyRequest, actor: Actor, x = {}) => {
+  const jarvisView = async (req: FastifyRequest, actor: Actor, x = {}, view: JarvisView = 'today') => {
     const scenario = String((req.query as any)?.scenario ?? '');
     const ws: WorkspaceCtx = {
       today: todayOf(config),
       cases: await cases.listMyCases(db, actor),
       demo: demoOn(req) ? { accounts: demoAccounts(), scenario: SCENARIO_KEYS.includes(scenario) ? scenario : undefined, mailboxUrl: `http://localhost:${process.env.JARVIS_PAGE_PORT ?? 3100}` } : undefined,
     };
-    return jarvisPage(actor, await jv.queueFor(db, actor), await jarvisCases(actor), x, ws);
+    const qv = await jv.queueFor(db, actor);
+    if (VIEWS[view].operator && !qv.operator) throw notFound();
+    return jarvisPage(actor, qv, await jarvisCases(actor), x, ws, view);
   };
-  app.get('/jarvis', async (req, reply) => {
-    const actor = signedIn(req, reply);
-    if (!actor) return reply;
-    return send(req, reply, 'JARVIS', await jarvisView(req, actor), { current: '/jarvis', wide: true });
-  });
+  // Each JARVIS menu item is its own page (owner request 2026-12-04).
+  for (const [view, v] of Object.entries(VIEWS) as [JarvisView, (typeof VIEWS)[JarvisView]][]) {
+    app.get(v.path, async (req, reply) => {
+      const actor = signedIn(req, reply);
+      if (!actor) return reply;
+      return send(req, reply, view === 'today' ? 'JARVIS' : `JARVIS · ${v.title}`, await jarvisView(req, actor, {}, view), { current: '/jarvis', wide: true });
+    });
+  }
+  const FORM_VIEW: Record<string, JarvisView> = { draft: 'drafts', email: 'manual', retry: 'failures' };
   const jarvisAction = async (req: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply, form: string,
-    run: (actor: Actor, body: Record<string, unknown>) => Promise<any>, notice: (r: any) => string, anchor: string) => {
+    run: (actor: Actor, body: Record<string, unknown>) => Promise<any>, notice: (r: any) => string, target: JarvisView) => {
     const actor = requireActor(req.actor);
     const body = (req.body ?? {}) as Record<string, unknown>;
     try {
       const r = await run(actor, body);
-      return reply.redirect(`/jarvis?notice=${notice(r)}${anchor}`, 303);
+      return reply.redirect(`${VIEWS[target].path}?notice=${notice(r)}`, 303);
     } catch (e) {
       if (!isValidation(e)) throw e;
       const { _csrf, ...values } = body;
-      return send(req, reply, 'JARVIS', await jarvisView(req, actor, { errors: e.fields, values, message: e.message, form }), { status: e.status, current: '/jarvis', wide: true });
+      return send(req, reply, 'JARVIS', await jarvisView(req, actor, { errors: e.fields, values, message: e.message, form }, FORM_VIEW[form.split(':')[0]] ?? 'today'), { status: e.status, current: '/jarvis', wide: true });
     }
   };
   /** Local demo only: switch to another fictional demo account (no password), like the prototype's role switcher. */
@@ -459,7 +465,9 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
     await audit(db, { actor: next, entityType: 'user', entityId: next.userId, action: 'signed_in', reason: `Local demo: "Simulate as" from ${actor.fullName}` });
     setSessionCookie(reply, token, config.cookieSecure);
     const scenario = SCENARIO_KEYS.includes(String(b.scenario)) ? `&scenario=${b.scenario}` : '';
-    return reply.redirect(`/jarvis?notice=sim_as${scenario}`, 303);
+    const v = VIEWS[b.view as JarvisView];
+    const path = v && (!v.operator || isOperator(next, 'case.view_all')) ? v.path : '/jarvis';
+    return reply.redirect(`${path}?notice=sim_as${scenario}`, 303);
   });
   /** Local demo only: put every fictional record back to the start (same as npm run db:reset), keeping JARVIS connected. */
   app.post('/dev/reset', async (req, reply) => {
@@ -479,11 +487,11 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
     return reply.redirect('/jarvis?notice=sim_reset', 303);
   });
   type JP = { Params: { id: string } };
-  app.post<JP>('/jarvis/drafts/:id/approve', async (req, reply) => jarvisAction(req, reply, `draft:${req.params.id}`, (a, b) => jv.approveDraft(db, a, req.params.id, b), (r) => `jv_${r.status}`, '#review'));
-  app.post<JP>('/jarvis/drafts/:id/reject', async (req, reply) => jarvisAction(req, reply, `draft:${req.params.id}`, (a, b) => jv.rejectDraft(db, a, req.params.id, b), () => 'jv_rejected', '#review'));
-  app.post<JP>('/jarvis/emails/:id/link', async (req, reply) => jarvisAction(req, reply, `email:${req.params.id}`, (a, b) => jv.linkInbound(db, a, req.params.id, b), () => 'jv_linked', '#sources'));
-  app.post<JP>('/jarvis/emails/:id/dismiss', async (req, reply) => jarvisAction(req, reply, `email:${req.params.id}`, (a, b) => jv.dismissInbound(db, a, req.params.id, b), () => 'jv_dismissed', '#manual'));
-  app.post<JP>('/jarvis/notifications/:id/retry', async (req, reply) => jarvisAction(req, reply, `retry:${req.params.id}`, (a, b) => jv.retryNotification(db, a, req.params.id, b), () => 'jv_retry', '#failures'));
+  app.post<JP>('/jarvis/drafts/:id/approve', async (req, reply) => jarvisAction(req, reply, `draft:${req.params.id}`, (a, b) => jv.approveDraft(db, a, req.params.id, b), (r) => `jv_${r.status}`, 'drafts'));
+  app.post<JP>('/jarvis/drafts/:id/reject', async (req, reply) => jarvisAction(req, reply, `draft:${req.params.id}`, (a, b) => jv.rejectDraft(db, a, req.params.id, b), () => 'jv_rejected', 'drafts'));
+  app.post<JP>('/jarvis/emails/:id/link', async (req, reply) => jarvisAction(req, reply, `email:${req.params.id}`, (a, b) => jv.linkInbound(db, a, req.params.id, b), () => 'jv_linked', 'sources'));
+  app.post<JP>('/jarvis/emails/:id/dismiss', async (req, reply) => jarvisAction(req, reply, `email:${req.params.id}`, (a, b) => jv.dismissInbound(db, a, req.params.id, b), () => 'jv_dismissed', 'manual'));
+  app.post<JP>('/jarvis/notifications/:id/retry', async (req, reply) => jarvisAction(req, reply, `retry:${req.params.id}`, (a, b) => jv.retryNotification(db, a, req.params.id, b), () => 'jv_retry', 'failures'));
   app.get<JP>('/jarvis/attachments/:id', async (req, reply) => {
     if (!signedIn(req, reply)) return reply;
     const f = await jv.downloadInboundAttachment(db, req.actor, req.params.id);

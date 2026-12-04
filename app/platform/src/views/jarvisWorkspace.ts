@@ -7,6 +7,19 @@ import type { Actor } from '../authz.js';
 import { initials } from './chrome.js';
 import { fmtDate, fmtDateTime, html, raw, type Raw } from './html.js';
 
+export type JarvisView = 'today' | 'inbox' | 'drafts' | 'manual' | 'failures' | 'notifications' | 'deadlines' | 'sources';
+/** Each menu item is its own page (owner request 2026-12-04: "their own tab, not scroll down"). */
+export const VIEWS: Record<JarvisView, { path: string; title: string; operator?: boolean; about: string }> = {
+  today: { path: '/jarvis', title: 'Today', about: 'Each person starts the day with one list: new emails and tasks, drafts that need their approval, and deadlines or missing evidence on their cases. Fixed rules, so every line can be explained.' },
+  inbox: { path: '/jarvis/inbox', title: 'Inbox · tasks', about: 'Tasks JARVIS prepared from emails and case events: attachment checks, revision comparisons, evidence received. Each one lists its findings and the sources it read.' },
+  drafts: { path: '/jarvis/drafts', title: 'Drafts / approval queue', about: 'Messages JARVIS drafted for a named reviewer. You can edit, approve or reject. Approving only queues the message; it never changes an offer or a case status.' },
+  manual: { path: '/jarvis/manual', title: 'Manual review', operator: true, about: 'Unknown senders, emails without exactly one case ID and ambiguous attachments wait here. Nothing reaches a case until the operator links it.' },
+  failures: { path: '/jarvis/failures', title: 'Delivery failures and retries', operator: true, about: 'Messages the provider refused or did not confirm. A retry first checks the provider’s receipts, so nothing is sent twice.' },
+  notifications: { path: '/jarvis/notifications', title: 'All notifications', operator: true, about: 'Every approved message and what happened to it, attempt by attempt (simulated email).' },
+  deadlines: { path: '/jarvis/deadlines', title: 'Deadlines and missing evidence', about: 'Reply deadlines, open delivery or payment exceptions, and evidence JARVIS found missing or different on your cases.' },
+  sources: { path: '/jarvis/sources', title: 'Source documents', about: 'Emails and their original attachments, kept unchanged with a SHA-256 checksum.' },
+};
+
 export interface DemoAccount { id: string; name: string; label: string }
 export interface WorkspaceCtx {
   /** YYYY-MM-DD: the app's "today" (DGT_TODAY or the real date). */
@@ -66,25 +79,25 @@ export function todayModel(actor: Actor, qv: any, ctx: WorkspaceCtx) {
   return { op, drafts, openTasks, evidence, manual, failures, sources, caseItems, today };
 }
 
-export function sidebar(actor: Actor, m: ReturnType<typeof todayModel>, notifications: number, demo = false): Raw {
+export function sidebar(actor: Actor, m: ReturnType<typeof todayModel>, notifications: number, demo = false, view: JarvisView = 'today'): Raw {
   const own = actor.memberships.find((x) => x.status === 'active');
-  const item = (href: string, label: string, n?: number, current = false) =>
-    html`<a href="${href}" ${current ? raw('aria-current="true"') : ''}><span>${label}</span>${n ? html`<span class="jw-count">${n}</span>` : ''}</a>`;
+  const item = (v: JarvisView | '/desk', label: string, n?: number) =>
+    html`<a href="${v === '/desk' ? '/desk' : VIEWS[v].path}" ${v === view ? raw('aria-current="page"') : ''}><span>${label}</span>${n ? html`<span class="jw-count">${n}</span>` : ''}</a>`;
   return html`<aside class="jw-side jw-panel" aria-label="JARVIS menu">
     <div class="jw-person"><span class="jw-avatar" aria-hidden="true">${initials(actor.fullName)}</span>
       <div><strong>${actor.fullName}</strong><small>${own ? `${own.job_title ?? 'Member'} · ${own.organization_name}` : ''}</small>
       <span class="jw-secure">${ICON.lock} Signed in · checked on every action</span></div></div>
     <nav class="jw-nav" aria-label="JARVIS sections">
       <p class="jw-group">Day</p>
-      ${item('#today', 'Today', m.today, true)}
-      ${item('#tasks', 'Inbox · tasks', m.openTasks.length)}
+      ${item('today', 'Today', m.today)}
+      ${item('inbox', 'Inbox · tasks', m.openTasks.length)}
       <p class="jw-group">Review</p>
-      ${item('#review', 'Drafts to approve', m.drafts.length)}
-      ${m.op ? item('#manual', 'Manual review', m.manual.length) : ''}
-      ${m.op ? html`<p class="jw-group">Delivery</p>${item('#failures', 'Failures and retries', m.failures.length)}${item('#failures', 'All notifications', notifications)}` : ''}
+      ${item('drafts', 'Approval queue', m.drafts.length)}
+      ${m.op ? item('manual', 'Manual review', m.manual.length) : ''}
+      ${m.op ? html`<p class="jw-group">Delivery</p>${item('failures', 'Failures and retries', m.failures.length)}${item('notifications', 'All notifications', notifications)}` : ''}
       <p class="jw-group">Cases</p>
-      ${item('#deadlines', 'Deadlines and evidence', m.caseItems.length + m.evidence.length)}
-      ${item('#sources', 'Source documents', m.sources.length)}
+      ${item('deadlines', 'Deadlines and evidence', m.caseItems.length + m.evidence.length)}
+      ${item('sources', 'Source documents', m.sources.length)}
       ${item('/desk', 'Trade desk')}
     </nav>
     <p class="jw-sidenote">Your role comes from the signed-in account and the server checks it on every action.${demo ? ' The “Simulate as” switch above exists only in the local demo.' : ''}</p>
@@ -102,7 +115,8 @@ function card(id: string, title: string, badge: Raw | string, body: Raw, empty: 
     ${body.value ? html`<ol class="jw-list">${body}</ol>` : html`<p class="jw-empty">${empty}</p>`}</section>`;
 }
 
-export function todayGrid(actor: Actor, qv: any, ctx: WorkspaceCtx): Raw {
+export function todayGrid(actor: Actor, qv: any, ctx: WorkspaceCtx, only?: 'deadlines'): Raw {
+  const limit = only ? 1000 : 5;
   const m = todayModel(actor, qv, ctx);
   const first = actor.fullName.split(/\s+/)[0];
   const top = <T,>(list: T[], n = 3) => list.slice(0, n);
@@ -110,40 +124,42 @@ export function todayGrid(actor: Actor, qv: any, ctx: WorkspaceCtx): Raw {
   const inbox = html`${top(m.openTasks).map((t: any, i: number) => itemRow(i + 1, html`${t.title}`,
     html`${t.case_id ?? 'No case'} · ${t.agent} agent · ${fmtDateTime(t.created_at)}`,
     (t.findings ?? []).some((f: any) => BAD_OUTCOMES.has(f.outcome)) ? jpill('bad', 'Evidence missing or different') : jpill('info', 'New'),
-    html`<a class="btn gold jw-sm" href="#task-${t.id}">Open</a>${t.case_id ? html`<a class="jw-btn" href="/cases/${t.case_id}">Open case</a>` : ''}`))}`;
+    html`<a class="btn gold jw-sm" href="/jarvis/inbox#task-${t.id}">Open</a>${t.case_id ? html`<a class="jw-btn" href="/cases/${t.case_id}">Open case</a>` : ''}`))}`;
 
   const drafts = html`${top(m.drafts).map((d: any, i: number) => itemRow(i + 1, html`${d.subject}`,
-    html`${d.case_id} · for ${d.audience_name} · drafted ${fmtDateTime(d.created_at)}`,
+    html`${d.case_id} · ${d.kindLabel} · for ${d.audience_name} · drafted ${fmtDateTime(d.created_at)}`,
     jpill('wait', 'Waiting for your approval', ICON.clock),
-    html`<a class="btn gold jw-sm" href="#draft-${d.id}">Review draft</a>`))}`;
+    html`<a class="btn gold jw-sm" href="/jarvis/drafts#draft-${d.id}">Review draft</a>`))}`;
 
   const manual = html`${top(m.manual).map((e: any, i: number) => itemRow(i + 1, html`${e.subject || '(no subject)'}`,
     html`From ${e.from_address} · ${fmtDateTime(e.received_at)}${e.review_reason ? html`<br>Why here: ${e.review_reason}` : ''}`,
     jpill('wait', 'Not linked to any case', ICON.eye),
-    html`<a class="btn gold jw-sm" href="#email-${e.id}">Link or dismiss</a>`))}`;
+    html`<a class="btn gold jw-sm" href="/jarvis/manual#email-${e.id}">Link or dismiss</a>`))}`;
 
   const failures = html`${top(m.failures).map((n: any, i: number) => itemRow(i + 1, html`${n.subject}`,
     html`${n.case_id} · to ${n.recipient_name} · ${plural(Number(n.attempts), 'attempt')}${n.last_error ? html` · ${n.last_error}` : ''}`,
     jpill('bad', 'Delivery failed'),
-    html`<a class="btn gold jw-sm" href="#notification-${n.id}">Retry</a>`))}`;
+    html`<a class="btn gold jw-sm" href="/jarvis/failures#notification-${n.id}">Retry</a>`))}`;
 
   const deadlines = html`${[...m.caseItems.map((c) => ({ ...c, task: null as any })), ...m.evidence.map((t: any) => ({ caseId: t.case_id, title: t.title, kind: 'bad' as const, tag: 'Missing or different evidence', text: t.detail, task: t }))]
-    .slice(0, 5).map((c, i) => itemRow(i + 1, html`${c.caseId} · ${c.title}`, html`${c.text}`, jpill(c.kind, c.tag, c.kind === 'bad' ? undefined : ICON.clock),
-      c.task ? html`<a class="btn gold jw-sm" href="#task-${c.task.id}">See the findings</a>` : html`<a class="btn gold jw-sm" href="/cases/${c.caseId}">Open case</a>`))}`;
+    .slice(0, limit).map((c, i) => itemRow(i + 1, html`${c.caseId} · ${c.title}`, html`${c.text}`, jpill(c.kind, c.tag, c.kind === 'bad' ? undefined : ICON.clock),
+      c.task ? html`<a class="btn gold jw-sm" href="/jarvis/inbox#task-${c.task.id}">See the findings</a>` : html`<a class="btn gold jw-sm" href="/cases/${c.caseId}">Open case</a>`))}`;
 
   const dlCount = m.caseItems.length + m.evidence.length;
   const dlBad = m.caseItems.filter((c) => c.kind === 'bad').length + m.evidence.length;
 
+  const dlCard = card('jw-c-dead', 'Deadlines and missing evidence', dlCount ? jpill(dlBad ? 'bad' : 'wait', dlBad ? `${dlBad} need attention` : `${dlCount} due`) : jpill('ok', 'On track'), deadlines, 'No open deadlines, exceptions or missing evidence on your cases.', true);
+  if (only) return html`<div class="jw-cards">${dlCard}</div>`;
   return html`<div class="jw-hello" id="today">
     <p class="jw-date">Today · ${longDate(ctx.today)}</p>
     <h1>${greeting()}, ${first}</h1>
     <p class="jw-sub">${clock()} Rotterdam time. JARVIS sorted your day by fixed rules from recorded data; it updates as you work.</p>
     <p class="jw-chips">
       <span class="jw-pill info">${ICON.rule}Rule-based, no outside AI</span>
-      <a class="jw-chip" href="#tasks">${ICON.mail}${plural(m.openTasks.length, 'new task')} in the inbox</a>
-      <a class="jw-chip" href="#review">${ICON.pen}${plural(m.drafts.length, 'draft')} to approve</a>
-      ${m.op ? html`<a class="jw-chip" href="#manual">${ICON.eye}${plural(m.manual.length, 'email')} for manual review</a>
-        <a class="jw-chip" href="#failures">${ICON.retry}${plural(m.failures.length, 'failed delivery', 'failed deliveries')}</a>` : ''}
+      <a class="jw-chip" href="/jarvis/inbox">${ICON.mail}${plural(m.openTasks.length, 'new task')} in the inbox</a>
+      <a class="jw-chip" href="/jarvis/drafts">${ICON.pen}${plural(m.drafts.length, 'draft')} to approve</a>
+      ${m.op ? html`<a class="jw-chip" href="/jarvis/manual">${ICON.eye}${plural(m.manual.length, 'email')} for manual review</a>
+        <a class="jw-chip" href="/jarvis/failures">${ICON.retry}${plural(m.failures.length, 'failed delivery', 'failed deliveries')}</a>` : ''}
     </p>
   </div>
   <div class="jw-cards">
@@ -151,8 +167,17 @@ export function todayGrid(actor: Actor, qv: any, ctx: WorkspaceCtx): Raw {
     ${card('jw-c-drafts', 'Drafts awaiting your approval', m.drafts.length ? jpill('wait', `${m.drafts.length} to approve`, ICON.pen) : jpill('ok', 'None waiting'), drafts, 'No drafts are waiting for you. Nothing is sent without a person’s approval.')}
     ${m.op ? card('jw-c-manual', 'Manual review', m.manual.length ? jpill('bad', `${m.manual.length} unlinked`) : jpill('ok', 'Clear'), manual, 'No unknown senders or unclear emails.') : ''}
     ${m.op ? card('jw-c-fail', 'Delivery failures and retries', m.failures.length ? jpill('bad', `${m.failures.length} failed`) : jpill('ok', 'All delivered'), failures, 'No failed deliveries. Retries never send twice.') : ''}
-    <div id="deadlines" class="jw-anchor"></div>
-    ${card('jw-c-dead', 'Deadlines and missing evidence', dlCount ? jpill(dlBad ? 'bad' : 'wait', dlBad ? `${dlBad} need attention` : `${dlCount} due`) : jpill('ok', 'On track'), deadlines, 'No open deadlines, exceptions or missing evidence on your cases.', true)}
+    ${dlCard}
+  </div>`;
+}
+
+/** The heading of a section page: where you are, what the page shows, a way back to Today. */
+export function sectionHead(view: JarvisView, count?: number): Raw {
+  const v = VIEWS[view];
+  return html`<div class="jw-hello jw-section-head">
+    <p class="jw-date"><a href="/jarvis">JARVIS</a> · ${v.title}</p>
+    <h1>${v.title}${count !== undefined ? html` <span class="jw-h1count">${count}</span>` : ''}</h1>
+    <p class="jw-sub">${v.about}</p>
   </div>`;
 }
 
@@ -184,18 +209,18 @@ const SCENARIOS: Record<string, { title: string; as: string; steps: string[] }> 
     'Start JARVIS again (npm run jarvis). Waiting events are handled once, never twice.' ] },
 };
 
-export function simulateBar(actor: Actor, ctx: WorkspaceCtx): Raw {
+export function simulateBar(actor: Actor, ctx: WorkspaceCtx, view: JarvisView = 'today'): Raw {
   const d = ctx.demo;
   if (!d) return html``;
   const sc = d.scenario ? SCENARIOS[d.scenario] : undefined;
   return html`<div class="jw-top" role="region" aria-label="Local demo controls">
     <div class="jw-sim"><p class="jw-label">Simulate as <span class="sim">Local demo only</span></p>
       <form method="post" action="/dev/simulate-as" class="jw-seg"><input type="hidden" name="_csrf" value="${actor.csrfToken}">
-        ${d.scenario ? html`<input type="hidden" name="scenario" value="${d.scenario}">` : ''}
+        ${d.scenario ? html`<input type="hidden" name="scenario" value="${d.scenario}">` : ''}<input type="hidden" name="view" value="${view}">
         ${d.accounts.map((a) => html`<button type="submit" name="user_id" value="${a.id}" class="${a.id === actor.userId ? 'on' : sc?.as === a.id ? 'hint' : ''}" ${a.id === actor.userId ? raw('aria-pressed="true"') : raw('aria-pressed="false"')}>${a.name.split(' ')[0]}<small>${a.label}</small></button>`)}
       </form></div>
     <div class="jw-scen"><p class="jw-label">Guided scenario</p>
-      <form method="get" action="/jarvis" class="jw-scen-form"><label class="visually-hidden" for="jw-scenario">Choose a scenario</label>
+      <form method="get" action="${VIEWS[view].path}" class="jw-scen-form"><label class="visually-hidden" for="jw-scenario">Choose a scenario</label>
         <select id="jw-scenario" name="scenario"><option value="">Choose a scenario…</option>
           ${Object.entries(SCENARIOS).map(([k, s]) => html`<option value="${k}" ${k === d.scenario ? raw('selected') : ''}>${s.title}</option>`)}</select>
         <button class="jw-btn" type="submit">Show steps</button></form></div>
@@ -207,7 +232,7 @@ export function simulateBar(actor: Actor, ctx: WorkspaceCtx): Raw {
   </div>`;
 }
 
-export function explainer(qv: any, ctx: WorkspaceCtx, statusBadge: Raw): Raw {
+export function explainer(qv: any, ctx: WorkspaceCtx, statusBadge: Raw, view: JarvisView = 'today'): Raw {
   const op = !!qv.operator;
   const sc = ctx.demo?.scenario ? SCENARIOS[ctx.demo.scenario] : undefined;
   return html`<aside class="jw-explain jw-panel" aria-label="How this screen works">
@@ -215,10 +240,10 @@ export function explainer(qv: any, ctx: WorkspaceCtx, statusBadge: Raw): Raw {
       <ol class="jw-steps">${sc.steps.map((s) => html`<li>${s}</li>`)}</ol>
       ${ctx.demo ? html`<p class="jw-small">Mailbox page: <a href="${ctx.demo.mailboxUrl}">${ctx.demo.mailboxUrl.replace(/^https?:\/\//, '')}</a> (start JARVIS first)</p>` : ''}
       <hr>` : ''}
-    <p class="jw-h">How this screen works · today</p>
+    <p class="jw-h">How this page works · ${VIEWS[view].title}</p>
     <p class="jw-tag">JARVIS · VPS 2 · humans decide</p>
     ${statusBadge}
-    <p>Each person starts the day with one list: new emails and tasks, drafts that need their approval${op ? ', emails nobody could match and failed deliveries' : ''}, and deadlines or missing evidence on their cases. Fixed rules, so every line can be explained.</p>
+    <p>${view === 'today' ? `Each person starts the day with one list: new emails and tasks, drafts that need their approval${op ? ', emails nobody could match and failed deliveries' : ''}, and deadlines or missing evidence on their cases. Fixed rules, so every line can be explained.` : VIEWS[view].about}</p>
     <p class="jw-h">Rules the platform enforces</p>
     <ul class="jw-rules">
       <li>JARVIS has no database access. It reads and writes only through the scoped service API with its own token.</li>

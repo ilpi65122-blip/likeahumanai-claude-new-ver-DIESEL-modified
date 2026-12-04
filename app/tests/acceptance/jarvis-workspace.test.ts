@@ -102,6 +102,41 @@ describe('Demo switched off (DEV_PREVIEW=false)', () => {
   });
 });
 
+describe('Each menu item is its own page', () => {
+  const pages = ['/jarvis', '/jarvis/inbox', '/jarvis/drafts', '/jarvis/manual', '/jarvis/failures', '/jarvis/notifications', '/jarvis/deadlines', '/jarvis/sources'];
+  it('Iris (operator) can open every page, and the menu marks the open one', async () => {
+    for (const url of pages) {
+      const r = await p.iris.get(url);
+      expect(r.statusCode, url).toBe(200);
+      expect(r.body, url).toContain(`href="${url}" aria-current="page"`);
+    }
+  });
+  it('the menu links to the pages, not to places further down', async () => {
+    const r = await p.iris.get('/jarvis');
+    expect(r.body).toContain('href="/jarvis/drafts"');
+    expect(r.body).not.toMatch(/class="jw-nav"[\s\S]*href="#(review|manual|failures|tasks|sources)"[\s\S]*<\/nav>/);
+  });
+  it('Today shows the overview only; the approve form is on the approval queue page', async () => {
+    expect((await p.mara.get('/jarvis')).body).not.toContain('/approve"');
+    const d = await p.mara.get('/jarvis/drafts');
+    expect(d.body).toContain('/approve"');
+    expect(text(d.body)).toMatch(/Drafts \/ approval queue/);
+  });
+  it('operator pages are 404 for Mara', async () => {
+    for (const url of ['/jarvis/manual', '/jarvis/failures', '/jarvis/notifications']) expect((await p.mara.get(url)).statusCode, url).toBe(404);
+  });
+  it('Ines sees no North Quay item on any page she can open', async () => {
+    for (const url of ['/jarvis/inbox', '/jarvis/drafts', '/jarvis/deadlines', '/jarvis/sources']) {
+      const r = await p.ines.get(url);
+      expect(r.statusCode, url).toBe(200);
+      expect(text(r.body), url).not.toMatch(/North Quay|Attachment check/);
+    }
+  });
+  it('signed out: every page goes to sign-in', async () => {
+    for (const url of pages) expect((await p.anon.get(url)).statusCode, url).toBe(303);
+  });
+});
+
 describe('Reset simulation (local demo only)', () => {
   it('needs the confirmation box', async () => {
     const c = new Client(t.app);
