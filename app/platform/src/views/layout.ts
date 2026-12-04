@@ -42,6 +42,7 @@ export function page(body: Raw, o: PageOpts): string {
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/motion.css">
 <link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/cinema.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>

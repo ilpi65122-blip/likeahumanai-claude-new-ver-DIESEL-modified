@@ -16,20 +16,31 @@ const csrf = (actor: Actor) => html`<input type="hidden" name="_csrf" value="${a
 /* ---------- Public ---------- */
 
 export function landingHero(): Raw {
-  return html`<section class="hero" aria-labelledby="hero-title"><div class="wrap">
-    <div>
-      <p class="eyebrow">Business blueprint / international wholesale</p>
-      <h1 id="hero-title">From enquiry<br>to settled cargo.</h1>
-      <p>A private trading desk for diesel buyers, suppliers and their appointed brokers.</p>
+  return html`<section class="hero cine" aria-labelledby="hero-title">
+    <div class="field" aria-hidden="true"><i class="glow g1"></i><i class="glow g2"></i><i class="glow g3"></i><i class="floor"></i></div>
+    <div class="wrap">
+    <div class="hero-copy">
+      <p class="chip-live"><i></i>Private pilot · fictional data</p>
+      <h1 id="hero-title"><span>From enquiry</span><span class="dim">to settled cargo.</span></h1>
+      <p class="lead">A private trading desk for diesel buyers, suppliers and their appointed brokers. One cargo ID, one agreed revision, every decision on the record.</p>
       <div class="actions">
-        <a class="btn gold" href="/apply">Request access</a>
-        <a class="btn ghost" style="color:#fff;border-color:#58767a" href="/signin">Partner sign-in</a>
+        <a class="btn pill-light" href="/apply">Request access <span aria-hidden="true">→</span></a>
+        <a class="btn pill-glass" href="/signin">Partner sign-in</a>
+      </div>
+      <p class="trust"><span class="faces" aria-hidden="true"><b>BU</b><b>SU</b><b>FI</b><b>BR</b><b>OP</b></span>Five roles, one shared cargo record</p>
+    </div>
+    <div class="hero-stage">
+      <figure class="tanker3d">
+        <img src="/images/blue-hour-tanker.png" width="1672" height="941" alt="Illustration of a tanker alongside a fuel terminal at dusk">
+        <figcaption>ILLUSTRATION · BLUE HOUR TANKER · SHOWN IN FULL</figcaption>
+      </figure>
+      <div class="live-card" aria-hidden="true">
+        <div class="lc-top"><span>✦ Cargo record</span><span class="lc-live"><i></i>LIVE</span></div>
+        <ol class="lc-steps"><li>Private request issued</li><li class="warn">Offer v1 returned · sheet missing</li><li>Offer v2 · sheet attached</li><li class="ok">Award locked to v2</li></ol>
+        <div class="lc-bar"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="lc-foot"><b>One agreed version</b><span>Revisions kept, never overwritten</span></div>
       </div>
     </div>
-    <figure>
-      <img src="/images/blue-hour-tanker.png" width="1672" height="941" alt="Illustration of a tanker alongside a fuel terminal at dusk">
-      <figcaption>ILLUSTRATION · BLUE HOUR TANKER · SHOWN IN FULL</figcaption>
-    </figure>
   </div></section>`;
 }
 
