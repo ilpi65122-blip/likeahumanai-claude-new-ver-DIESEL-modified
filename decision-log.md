@@ -23,6 +23,11 @@ Details of each milestone are in its prompt file, `milestones/<milestone>/instru
 | 2026-12-04 | M2 | A returned, replaced, withdrawn, expired or sheet-less revision cannot be selected; one award per request, enforced by the database. | Claude |
 | 2026-12-04 | M2 | Each supplier sees only its own offer and history; the not-selected message names no winner and no price. | Claude |
 | 2026-12-04 | M2 | The operator sees all offers but takes no buying or selling decision; seller finance sees its own company's offer, read only. | Claude |
+| 2026-12-04 | M3 | Milestone 3 (contract, delivery, invoice, payment matching and closure) approved after the run on my Windows PC. | Me |
+| 2026-12-04 | M3 | The award drafts one contract version; both simulated signatures point to that version, one per side, enforced by the database. | Claude |
+| 2026-12-04 | M3 | Discharge records add up; a quantity that differs from the contract can only be reported as a discrepancy, which the operator resolves with an agreed quantity. | Claude |
+| 2026-12-04 | M3 | Invoice amount = accepted quantity × contract price, computed by the server. A bank reference counts once; a short payment opens an exception. | Claude |
+| 2026-12-04 | M3 | Only the operator closes, and only with both signatures, confirmed delivery, balance 0 and no open exception. | Claude |
 
 ## Open questions for me (before the live pilot)
 
@@ -44,3 +49,9 @@ From `Diesel-Global-Trading-2027/CLAUDE.md`, "End-of-session handoff":
 
 9. When a buyer invites a company to quote, the list offers any active person at any approved company, including broker or finance staff. Should it list only people with a supplier role?
 10. The sample offers expire on 31 January 2027 and the request deadline is 15 January 2027. After those dates the demo offers cannot be selected unless `DGT_TODAY` is set. Keep these dates?
+
+## Open questions from milestone 3
+
+11. Should a small delivery difference (for example ±0.5 %) be accepted without an exception? Today any difference needs a reported discrepancy.
+12. Signatures are typed names. When should a real electronic signature service be considered, and which one?
+13. Uploaded bank statements are stored but not read. Should a person or JARVIS later compare the amount in the PDF with the typed amount?

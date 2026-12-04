@@ -1,3 +1,5 @@
+> **Finished job.** Milestone 3 was built and checked on 4 December 2026, tested on the owner's Windows PC the same day and approved by the owner on 4 December 2026. This file is history: do not change it.
+
 # Instruction: Milestone 3, contract, delivery, invoice and payment matching
 
 Read this file first. You are a new Claude session. You have not seen the chat
@@ -285,5 +287,23 @@ What they found that this file relies on:
 Claude lists what it chose in its final message.
 
 ## Result
+Done. Approved by the owner on 4 December 2026, after the run on the owner's Windows PC.
+- Start the app: `cd app`, `npm install`, `npm run db:reset` (or keep the old data: an awarded case gets its contract drafted on the first start), `npm start`, then open http://localhost:3000. `app/SETUP-WINDOWS.md`, section 5c, walks through the nine steps, the short payment and the wrong quantity.
+- Files: migration `app/platform/migrations/003_settlement.sql`; service `app/platform/src/services/settlement.ts` (plus changes in `cases.ts`, `rfq.ts`, `authz.ts`, `main.ts`); screens `app/platform/src/views/settlement.ts` and `pages.ts`; routes in `routes/api.ts` and `routes/pages.ts`; sample PDFs `app/samples/DGT-2027-027-discharge-record-FICTIONAL.pdf` and three bank statements; 12 new test files `app/tests/acceptance/m3-*.test.ts` and the helper `_m3.ts`; contract `app/docs/api-contract.md`, section "Milestone 3". The milestone record is in `milestones/m3-settlement/`.
+- Proof: 538 tests (287 new, 251 from milestones 1 and 2), 538 passed, 0 failed, on PGlite and again on PostgreSQL 16. One milestone 2 test was changed on purpose (the next action after the award is now "Record the buyer's signature"). Typecheck clean. The checker ran the full path from a fresh clone twice at 1440 × 900 and 390 × 844 (touch); the second run found no problems. On the owner's PC: all nine steps to "Closed", with a 24,500 t discrepancy, a part payment, a replayed receipt refused, closing refused while money was outstanding, and the privacy checks for Ines, Eva, Tom and Sofia.
+- Simulated: signatures (typed name, "not legally binding"), payments (evidence only, no money moves through DGT), messages (only `/dev/outbox`), all people, companies, amounts and PDFs (fictional).
+- Untested: the automated tests on Windows; choosing a PDF by hand in the PC's browser (attached by script there); the contents of uploaded PDFs are stored but not read or compared with the typed amount.
 
 ## What was decided
+- The award drafts contract v1 from the selected revision. The buyer may replace an unsigned draft with v2, v3 (with a reason); once anyone signs, the version is fixed. Both signatures must point to the same version, one per side: a database trigger refuses anything else.
+- Signatures are simulated: the signer types their full name exactly and ticks a confirmation; the screen says "simulated signature, not legally binding".
+- Delivery: the supplier records one or more discharge records (vessel, place, date, quantity, PDF); they add up. The buyer may confirm only when the total equals the contract quantity; otherwise only "Report a discrepancy". The exception opens only when the buyer reports it and is assigned to the operator, who resolves it with a reason and the agreed quantity (at most the total discharged). The buyer then confirms that quantity. No tolerance (open question 11).
+- The invoice is issued by seller finance only, number `INV-<case>-01`, amount = accepted quantity × contract price, computed exactly in the database. Issue date proposed as the delivery date, due 30 days later.
+- Receipts are evidence only. One receipt per bank reference per receiving company (unique in the database), so a replay, also at the same moment, counts once (409). A receipt over the open balance or in another currency is refused. A short payment opens a "Payment shortfall" exception for the operator, which closes itself when the balance reaches 0.
+- Closing needs both signatures on one version, confirmed delivery, an issued invoice, balance 0 and no open exception; otherwise 409 with the missing checks listed. Only the operator closes; a closed case refuses every further change.
+- Who sees what: the dossier is shown to the buyer, the operator and the winning seller-side company only. The rival supplier sees "Not selected"; the broker only the introduction; revoked and unrelated accounts nothing (403, as since milestone 1).
+- Every change saves status, responsible person, next action, audit entry and outbox message in one transaction, with `expected_version` (409 on a stale page).
+- Screens: the case header reads "Ordered quantity" and "Ordered value" (the invoice shows the invoiced amount), and "Value at your price" for seller-side readers.
+- An existing milestone 2 database is upgraded on start: awarded cases get contract v1 drafted.
+- Fictional data added: discharge record PDF and three bank statement PDFs (full, part 10,000,000, rest 7,750,000).
+- Harness deviations: the source reader was run as a general reading helper (its agent type was not available at the start); the checker used Playwright Chromium in the build container, not the built-in pane; on the PC the forms were filled by script and the PDFs attached by script. A draft PR (#5) was opened next to the branch.
