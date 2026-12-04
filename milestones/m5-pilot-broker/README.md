@@ -1,6 +1,6 @@
 # Milestone 5: first pilot cargo and DGT as broker
 
-Built on 4 December 2026 on branch `pilot-broker` (stacked on milestone 4, `m4-jarvis`), waiting for the owner's PC test.
+Built on 4 December 2026 on branch `pilot-broker` (on top of milestone 4, now on main), waiting for the owner's PC test.
 Its prompt file is [`instruction.md`](instruction.md); the commercial proposal behind it is [`proposal.md`](proposal.md).
 
 | File | What |

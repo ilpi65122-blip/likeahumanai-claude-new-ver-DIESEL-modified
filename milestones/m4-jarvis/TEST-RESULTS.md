@@ -14,8 +14,8 @@ Date: 4 December 2026. Branch `m4-jarvis`. All people, companies, emails, prices
 | `npm run typecheck` | Clean |
 | Setup from a fresh clone of `m4-jarvis` | **Yes, on Linux** (checker, twice) |
 | Browser at 1440 × 900 and 390 × 844 (touch), all 8 accounts | **Yes** (checker, two runs; the second found no problems) |
-| Built-in browser on the owner's Windows PC | _pending_ |
-| Owner's yes | _pending_ |
+| Built-in browser on the owner's Windows PC | **Not run**: the owner said to continue without approvals before starting it |
+| Owner's yes | **Instruction "continue without asking for approvals", 4 December 2026** |
 
 ## New test files (`app/tests/acceptance/`)
 

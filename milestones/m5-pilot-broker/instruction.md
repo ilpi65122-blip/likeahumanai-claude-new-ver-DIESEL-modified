@@ -7,7 +7,7 @@ that wrote this file. Follow CLAUDE.md for who does what, and
 <!-- Written and built in one session on 4 December 2026. The owner answered the five pre-pilot questions and then said
      "continue without asking for approvals", so the usual prompt-file review (source readers, test helper, owner's yes on
      this file) was skipped. This file records what was built, so a later session can check or rebuild it.
-     It stays in this folder while milestone 4 holds the top-level instruction.md. -->
+     Milestone 4 was merged to main while this was built; this branch now targets main. -->
 
 ## Task
 Turn the owner's answers to the pre-pilot questions (`decision-log.md`, rows "Pilot", 4 December 2026) into the first pilot

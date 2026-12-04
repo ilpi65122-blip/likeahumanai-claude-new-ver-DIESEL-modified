@@ -30,6 +30,11 @@ Details of each milestone are in its prompt file, `milestones/<milestone>/instru
 | 2026-12-04 | M3 | Only the operator closes, and only with both signatures, confirmed delivery, balance 0 and no open exception. | Claude |
 | 2026-12-04 | Design | Cinematic restyle approved and merged: dark blue-hour field on every page, CSS 3D motion (route flyover, opened-up offer, revision sheets, partner globe), looping animations, cursor spotlight and card tilt. Styling and markup only; no business rule changed. | Me |
 | 2026-12-04 | Design | The Content-Security-Policy now allows scripts from the app itself only (`script-src 'self'`, was `'none'`), for `public/spotlight.js`, which only moves the light. Inline and outside scripts stay blocked; every page works without it. | Claude |
+| 2026-12-04 | M4 | Milestone 4 (JARVIS email intake, drafts, review, safe retries, backup and restore) merged on my instruction to continue without approvals; not run on my PC. | Me |
+| 2026-12-04 | M4 | JARVIS is a separate program with no database access: a service token opens only `/jarvis/v1`; events are acknowledged after handling and unique keys make replays harmless. | Claude |
+| 2026-12-04 | M4 | Email stays simulated (a mailbox folder). Unknown or ambiguous senders, case IDs and attachments go to the operator's manual review; emails never change an offer or status. | Claude |
+| 2026-12-04 | M4 | Each draft has one named reviewer; approval rechecks the recipient's access and creates exactly one notification; a receipt check comes before every send. | Claude |
+| 2026-12-04 | M4 | Backup is a folder with SHA-256 checksums; restore goes only into a separate copy on port 3200. | Claude |
 | 2026-12-04 | Pilot | DGT runs the network and also acts as broker on the first pilot cargo, under a separate brokerage mandate. | Me |
 | 2026-12-04 | Pilot | First cargo: Ronifica (intermediary), Santos (seller), Mr WHO (buyer); terminal Rotterdam; route Buenos Aires; product diesel; usual delivery documents. | Me |
 | 2026-12-04 | Pilot | Santos pays the fee; 25 %; due 15 days after the trigger event. Claude to propose the details. | Me |
@@ -70,3 +75,10 @@ Claude's assumptions I can still change:
 11. Should a small delivery difference (for example ±0.5 %) be accepted without an exception? Today any difference needs a reported discrepancy.
 12. Signatures are typed names. When should a real electronic signature service be considered, and which one?
 13. Uploaded bank statements are stored but not read. Should a person or JARVIS later compare the amount in the PDF with the typed amount?
+
+## Open questions from milestone 4
+
+14. Which real mailbox and mail provider should JARVIS use for the pilot, and which address do partners write to? (Also open question 5.)
+15. May JARVIS later use an outside AI service to read documents and draft messages? Today its checks are plain rules.
+16. After the award, Leon can get both the platform's step message and a JARVIS reminder that Iris approves. Keep both, or let JARVIS reminders replace step messages?
+17. Milestone 4 was not run on your Windows PC. Please try section 5d of `app/SETUP-WINDOWS.md` and tell me what fails.
