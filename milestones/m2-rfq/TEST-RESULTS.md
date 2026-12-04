@@ -15,7 +15,7 @@ Date: 4 December 2026. Branch `m2-rfq`. All people, companies, prices and dates 
 | Upgrade of an existing milestone 1 database | **Yes**, in the build container and **on the owner's Windows PC** (the start adds the milestone 2 sample records) |
 | Full path in a browser at 1440 × 900 and 390 × 844 (touch) | **Yes** (checker, two runs; the second found no problems) |
 | Full path in the built-in browser on the owner's Windows PC | **Yes**, see below |
-| Owner's yes | Waiting |
+| Owner's yes | **Yes, 4 December 2026** |
 
 ## Which database each run used
 

@@ -1,7 +1,7 @@
 # Milestone 2: private RFQs, offers, corrections and award
 
-Its prompt file is [`instruction.md`](../../instruction.md) at the top of the repo until the owner's yes; after that it
-moves into this folder with "Result" and "What was decided" filled in.
+Finished job, approved by the owner on 4 December 2026. Its prompt file, with "Result" and "What was decided"
+filled in, is [`instruction.md`](instruction.md) in this folder.
 
 | File | What |
 |---|---|

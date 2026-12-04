@@ -1,3 +1,5 @@
+> **Finished job.** Milestone 2 was built and checked on 4 December 2026, tested on the owner's Windows PC the same day and approved by the owner on 4 December 2026. This file is history: do not change it.
+
 # Instruction: Milestone 2, private RFQs, offers, corrections and award
 
 Read this file first. You are a new Claude session. You have not seen the chat
@@ -191,5 +193,22 @@ screens) → you run everything → checker → you fix → checker once more �
 Claude lists what it chose in its final message.
 
 ## Result
+Done. Approved by the owner on 4 December 2026, after the run on the owner's Windows PC.
+- Start the app: `cd app`, `npm install`, `npm start`, then open http://localhost:3000. An existing milestone 1 database gets the milestone 2 sample records on its first start (`app/SETUP-WINDOWS.md`, section 5b walks through the path).
+- Files: migration `app/platform/migrations/002_rfq.sql`; services `app/platform/src/services/rfq.ts` and `cases.ts`; screens `app/platform/src/views/rfq.ts` and `pages.ts`; routes in `routes/api.ts` and `routes/pages.ts`; sample PDF `app/samples/DGT-2027-027-specification-sheet-FICTIONAL.pdf`; 9 new test files `app/tests/acceptance/m2-*.test.ts`; contract `app/docs/api-contract.md`, section "Milestone 2". The milestone record is in `milestones/m2-rfq/`.
+- Proof: 251 tests (154 new, 97 from milestone 1 unchanged), 251 passed, 0 failed, on PGlite and again on PostgreSQL 16. Typecheck clean. The checker drove the full path at 1440 × 900 and 390 × 844 (touch) twice; the second run found no problems. A fresh clone of the branch installs and starts. On the owner's PC: correction, v2 with the PDF, selection of v2, both suppliers refused (403) on each other's offers, phone width fits.
+- Simulated: email (only `/dev/outbox`), all prices, companies and documents (fictional), the next action "Sign the contract" (milestone 3).
+- Untested: the automated tests on Windows; choosing a PDF by hand in the PC's browser (attached by script there); real supplier PDFs.
 
 ## What was decided
+- One RFQ per case (`rfqs.case_id` unique). A new request opens a new case (DGT-2027-028, ...). Only a company admin of the buyer creates one (`rfq.create`).
+- The buyer invites a company by naming one active member of an approved company; one invitation per company per RFQ. Only invited companies may quote.
+- One offer per company per RFQ; its content lives only in revisions v1, v2, ... Revisions, correction requests, awards and documents are immutable: a database trigger refuses any change or delete.
+- A revision cannot be selected when it is: returned for correction, replaced by a newer one, withdrawn, without a specification sheet, past its validity, or when the request already has an award. The reason is shown next to it.
+- One award per RFQ and per case, unique in the database. Two selections at the same moment: one succeeds, the other gets 409. An optional `expected_version` gives 409 on a stale page.
+- Dates: validity and deadlines are calendar dates; "today" is the server's date (UTC), or `DGT_TODAY` for demos and tests.
+- Omar (seller finance) sees his company's offer, read only. Iris (operator) sees all offers but takes no buying or selling decision.
+- Rival privacy: each supplier sees only its own offer and its own history lines; other sellers are hidden from its parties list; the not-selected message names no winner and no price.
+- Uploads: PDF only, up to 5 MB, stored as a new document version with access scope.
+- Fictional test data added: Saltmarsh Energy (Ines Duarte), a rival supplier with v1 at USD 724/t.
+- Harness deviations: the checker used Playwright Chromium in the build container; the PC run used the built-in browser, where the PDF was attached by script. A draft PR (#2) was opened next to the branch.

@@ -18,6 +18,11 @@ Details of each milestone are in its prompt file, `milestones/<milestone>/instru
 | 2026-12-03 | M1 | A revoked member can sign in but is refused every company and case record, from the next request on. | Claude |
 | 2026-12-03 | M1 | Rival supplier-side companies never see another company's quote, offer document, history entries or introduction. | Claude |
 | 2026-12-03 | M1 | Two companies cannot share a name; such an application is rejected with a reason. | Claude |
+| 2026-12-04 | M2 | Milestone 2 (private RFQs, offers, corrections and award) approved after the run on my Windows PC. | Me |
+| 2026-12-04 | M2 | One RFQ per case; a new request opens a new case. Only invited companies quote, one offer each, with revisions that are never changed. | Claude |
+| 2026-12-04 | M2 | A returned, replaced, withdrawn, expired or sheet-less revision cannot be selected; one award per request, enforced by the database. | Claude |
+| 2026-12-04 | M2 | Each supplier sees only its own offer and history; the not-selected message names no winner and no price. | Claude |
+| 2026-12-04 | M2 | The operator sees all offers but takes no buying or selling decision; seller finance sees its own company's offer, read only. | Claude |
 
 ## Open questions for me (before the live pilot)
 
@@ -34,3 +39,8 @@ From `Diesel-Global-Trading-2027/CLAUDE.md`, "End-of-session handoff":
 6. Rival-bid privacy was added from "Leon cannot see rival bids". Is hiding the introduction from rival suppliers what you want too?
 7. Which admission evidence must an application carry for the real pilot? The sources name none, so milestone 1 asks for company, country, registration number, website, commercial role, contact and a trading summary.
 8. Milestone 1 was checked on Linux only. Please confirm it runs on your Windows PC, or tell me what failed.
+
+## Open questions from milestone 2
+
+9. When a buyer invites a company to quote, the list offers any active person at any approved company, including broker or finance staff. Should it list only people with a supplier role?
+10. The sample offers expire on 31 January 2027 and the request deadline is 15 January 2027. After those dates the demo offers cannot be selected unless `DGT_TODAY` is set. Keep these dates?

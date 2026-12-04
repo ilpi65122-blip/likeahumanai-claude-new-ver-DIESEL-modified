@@ -10,13 +10,12 @@ correction requests and the selection of one revision. Everything is fictional. 
 Stop the app (Ctrl+C) if it is running, then in PowerShell, in the repo folder:
 
 ```powershell
-git fetch origin; git checkout m2-rfq; git pull
+git fetch origin; git checkout main; git pull
 cd app; npm install; npm start
 ```
 
 On its first start the app adds the milestone 2 sample records (the RFQ and two offers on `DGT-2027-027`) to your
 existing demo data. For a clean start instead, run `npm run db:reset` before `npm start`.
-(After your yes, milestone 2 is on `main`: use `git checkout main` and `git pull`.)
 
 ## What you need
 
