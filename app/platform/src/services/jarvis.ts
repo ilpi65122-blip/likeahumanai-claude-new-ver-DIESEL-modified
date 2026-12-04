@@ -13,7 +13,7 @@ export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 /** After this long without a heartbeat the JARVIS screen says "offline". */
 export const OFFLINE_AFTER_MS = 60_000;
 
-const CASE_ID_RE = /\bDGT-\d{4}-\d{3}\b/g;
+const CASE_ID_RE = /\bDGT-\d{4}-(?:\d{3}|P\d{2})\b/g; // milestone 5: pilot cases DGT-2027-P01
 const SELLER_SIDE = new Set(['supplier', 'seller_finance']);
 const str = (v: unknown) => (typeof v === 'string' ? v.trim() : v === undefined || v === null ? '' : String(v).trim());
 const validation = (fields: Record<string, string>, message = 'Please correct the highlighted fields.') => new HttpError(422, message, 'validation', fields);

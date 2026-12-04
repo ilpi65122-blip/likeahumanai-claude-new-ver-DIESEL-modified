@@ -10,6 +10,7 @@ import * as orgs from '../services/organizations.js';
 import * as cases from '../services/cases.js';
 import * as rfq from '../services/rfq.js';
 import * as stl from '../services/settlement.js';
+import * as brk from '../services/brokerage.js';
 import { todayOf } from '../config.js';
 import { listAudit, listOutbox } from '../services/audit.js';
 import { notFound } from '../security.js';
@@ -128,6 +129,13 @@ export async function apiRoutes(api: FastifyInstance, { db, config }: AppContext
   api.post<CaseP>('/cases/:id/invoice', async (req, reply) => reply.code(201).send(await stl.issueInvoice(db, req.actor, req.params.id, req.body)));
   api.post<CaseP>('/cases/:id/receipts', big, async (req, reply) => reply.code(201).send(await stl.recordReceipt(db, req.actor, req.params.id, req.body)));
   api.post<CaseP>('/cases/:id/close', async (req) => stl.closeCase(db, req.actor, req.params.id, req.body));
+
+  /* Milestone 5 (pilot): DGT as broker. Mandate, fee agreement, commission and fee payments. */
+  type FeeP = { Params: { id: string; feeId: string } };
+  api.get<CaseP>('/cases/:id/brokerage', async (req) => brk.getBrokerage(db, req.actor, req.params.id));
+  api.post<CaseP>('/cases/:id/brokerage', async (req, reply) => reply.code(201).send(await brk.createMandate(db, req.actor, req.params.id, req.body)));
+  api.post<CaseP>('/cases/:id/brokerage/signatures', async (req, reply) => reply.code(201).send(await brk.signFeeAgreement(db, req.actor, req.params.id, req.body)));
+  api.post<FeeP>('/cases/:id/brokerage/fees/:feeId/payment', async (req, reply) => reply.code(201).send(await brk.confirmFeePayment(db, req.actor, req.params.id, req.params.feeId, req.body)));
 
   /* Local message preview (development only, this computer only). */
   api.get('/dev/outbox', async (req) => {

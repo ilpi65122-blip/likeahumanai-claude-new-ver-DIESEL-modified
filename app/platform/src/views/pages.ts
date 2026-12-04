@@ -7,6 +7,7 @@ import { esc, fmtDate, fmtDateTime, fmtNumber, html, raw, type Raw } from './htm
 import { pill } from './layout.js';
 import { quotingSection, type CaseExtras } from './rfq.js';
 import { dossierSection } from './settlement.js';
+import { brokerageCard } from './brokerage.js';
 import { offerTeardown, partnerGlobe, revisionWipe, routeMap } from './motion.js';
 import { caseRail, initials } from './chrome.js';
 
@@ -309,6 +310,7 @@ export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw
     ${i ? html`<div class="card"><dl class="kv"><dt>Introduced by</dt><dd>${i.broker}</dd><dt>Date</dt><dd>${fmtDate(i.introducedAt)}</dd><dt>Introduction</dt><dd>${i.summary}</dd></dl>
       <h3 class="section">Acknowledgements</h3>
       <ul>${i.acknowledgements.map((a: any) => html`<li>${a.organization} acknowledged · ${a.acknowledged_by} · ${fmtDate(a.acknowledged_at)}</li>`)}</ul></div>` : html`<p>No introduction recorded.</p>`}
+    ${brokerageCard(view.id, extras.brokerage)}
     <p class="small muted section"><span class="sim">Fictional</span> sample case.</p>`;
   }
   const t = view.terms;
@@ -364,6 +366,7 @@ export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw
   ${view.history.length ? html`<div class="card section"><h3>Case history</h3><ol class="timeline">
     ${view.history.map((h: any) => html`<li><time>${fmtDateTime(h.at)} · ${h.actor_label}</time>${h.details?.message ?? h.action}${h.new_status ? html` <span class="to">${h.new_status}</span>` : ''}</li>`)}
   </ol></div>` : ''}
+  ${brokerageCard(view.id, extras.brokerage)}
   ${extras.jarvis ? jarvisPanel(view, extras.jarvis) : ''}
   ${actor ? dossierSection(view, actor, extras) : ''}
   ${actor ? quotingSection(view, actor, extras) : ''}

@@ -6,6 +6,7 @@ import { CASE_ROLE_PERMISSIONS, COMPANY_ADMIN_PERMISSIONS, DEFAULT_MEMBER_PERMIS
 import { hashPassword, newToken, sha256 } from './security.js';
 import { sampleSpecificationPdf } from './samplePdf.js';
 import { outbox } from './services/audit.js';
+import { seedPilot } from './seedPilot.js';
 
 export const CASE_ID = 'DGT-2027-027';
 
@@ -95,6 +96,8 @@ export async function seed(db: Db, password: string): Promise<{ pendingApplicati
     }
 
     await seedMilestone2(q);
+    // Milestone 5: the first pilot cargo DGT-2027-P01 with DGT's brokerage mandate (working assumptions).
+    await seedPilot(q);
 
     // Milestone 4: one internal event, so JARVIS checks the seeded offers on a fresh demo ("Attachment check" on v1).
     await outbox(q, { type: 'case.seeded', caseId: CASE_ID, entityType: 'case', entityId: CASE_ID, subject: 'Internal event: sample case seeded',
