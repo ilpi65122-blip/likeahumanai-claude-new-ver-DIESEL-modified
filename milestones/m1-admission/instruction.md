@@ -1,3 +1,5 @@
+> **Finished job.** Milestone 1 was built and checked on 3 December 2026, tested on the owner's Windows PC the same day and approved by the owner on 4 December 2026. This file is history: do not change it.
+
 # Instruction: Milestone 1, company admission and partner sign-in
 
 Read this file first. You are a new Claude session. You have not seen the chat
@@ -213,5 +215,24 @@ instructions. After it returns, `git status --short` must be the same as before.
 Claude lists what it chose in its final message.
 
 ## Result
+Done. Approved by the owner on 4 December 2026, after the run on the owner's Windows PC.
+- Start the app: `cd app`, `npm install`, `Copy-Item .env.example .env`, `npm start`, then open http://localhost:3000 (`app/SETUP-WINDOWS.md`).
+- Files: the app in `app/` (`platform/` = VPS 1, `jarvis/` = placeholder for VPS 2, `tests/acceptance/`, `docs/api-contract.md`, `SETUP-WINDOWS.md`). The milestone record is in `milestones/m1-admission/` (README.md, TEST-RESULTS.md, this file).
+- Proof (the checker's counts, second check from a fresh GitHub clone): 97 acceptance tests, 97 passed, 0 failed, 0 not run, on PGlite and again on PostgreSQL 16. The full path worked in a browser at 1440 × 900 and 390 × 844 (touch), with no sideways scrolling and no server errors. The tanker image was shown whole.
+- Simulated: email (only the local preview at `/dev/outbox`), fictional case values and documents, and the disabled milestone-2 button "Request missing specification". Not built: payments, deployment, screening.
+- Untested: Windows itself and the built-in browser pane. The checks ran in a Linux container with Playwright Chromium.
 
 ## What was decided
+- PostgreSQL choice: the second option. By default the app uses PGlite (PostgreSQL 16 compiled to WebAssembly, saved in `app/.pglite`), so the owner's PC needs only Node.js. `DATABASE_URL` switches to a real PostgreSQL server with the same SQL. Tests run on PGlite by default; `TEST_DATABASE_URL` runs them on PostgreSQL.
+- Stack: Node.js and TypeScript run with `tsx` (no build step). Fastify as the web server. Plain SQL migrations through `pg` / PGlite (no ORM). Vitest with Fastify `inject` for the tests.
+- Screens: server-rendered HTML forms with no JavaScript, so the app works with scripts off. The API under `/api` and the pages call the same services and permission checks.
+- Sign-in: email and password (scrypt hashes). Sessions live in the database in an httpOnly, SameSite=Lax cookie, with a CSRF token on every signed-in write. After 5 failed sign-ins an account is locked for 15 minutes.
+- Applicants: no account. The applicant gets a private status link (a token stored as a hash) to follow the review and to correct and resubmit. Every submission is kept as an unchanged version.
+- Invitations: named (one person, one company, optional case plus case role). They expire after 7 days. They are accepted from the local preview link by setting a password of at least 12 characters. If the email already has an account, its password adds the membership.
+- Revoked: a revoked member can still sign in, but sees "Revoked" with the reason and is refused every company and case record (403). Revoking takes effect on the next request. Operators can also revoke a whole company and a pending invitation, each with a reason.
+- Permissions: company permissions sit on the membership (`company.view`, `company.members.view`, `company.edit`). Case permissions sit on the case assignment, with defaults per case role. Operator duties need a platform permission and an active DGT membership.
+- Rival bids (added during the build; not spelled out in the sources): a supplier-side user from another company than North Quay cannot see North Quay's quote fields, its offer document, the history entries it made, or the introduction. The buyer and the operator see all of them.
+- Duplicate company names: approving an application whose company name already exists is refused (409). The operator rejects it with a reason instead.
+- Messages: every outbound message is written to `outbox_events` in the same transaction as its state change and audit entry, and stays `preview_only`.
+- Seed: the five CLAUDE.md people use `.example` email addresses and the test password `Test-Only-2027!`. Fictional test data added: Tom Ash (revoked, Delta Fuels), Sofia Park (Granite Bay Petroleum, unrelated) and Kestrel Bunker Supply (a pending application).
+- Harness deviations: the course pages need a sign-in, so the repo was treated as the harness. The checker used Playwright Chromium in the build container instead of the built-in browser pane on the owner's PC. A draft PR (#1) was opened next to the branch.

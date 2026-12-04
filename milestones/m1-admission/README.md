@@ -1,7 +1,7 @@
 # Milestone 1: company admission and partner sign-in
 
-The prompt file for this milestone is `instruction.md`. While the job is open it is at the top of the repo.
-After the owner's yes it moves here, to `milestones/m1-admission/instruction.md`, with "Result" and "What was decided" filled in.
+Finished job, approved by the owner on 4 December 2026. Its prompt file, with "Result" and "What was decided"
+filled in, is [`instruction.md`](instruction.md) in this folder.
 
 | File | What |
 |---|---|

@@ -10,10 +10,11 @@ The checker counts below come from the checker helper (second check, fresh clone
 | Every acceptance check of this milestone written as a test and passing | **Yes: 97 tests, 97 passed, 0 failed, 0 not run** |
 | Same 97 tests on real PostgreSQL 16 (`TEST_DATABASE_URL`) | **97 passed, 0 failed** |
 | `npm run typecheck` | Clean |
-| Setup from `app/SETUP-WINDOWS.md` from a fresh GitHub clone | **Yes, on Linux** (bash equivalents of the PowerShell steps). **Not tested on Windows itself.** |
+| Setup from `app/SETUP-WINDOWS.md` from a fresh GitHub clone | **Yes, on Linux** (bash equivalents of the PowerShell steps), and **on the owner's Windows PC** on 3 December 2026 (PGlite, seed, `npm start`) |
 | Full path in a browser at 1440 × 900 and 390 × 844 (touch) | **Yes**: no sideways scrolling, no server errors, no broken images |
 | Tanker image shown whole | Yes: 1672 × 941 shown at 673 × 379 (desktop) and 359 × 202 (phone), ratio 1.7769, not cropped |
-| Owner's yes | Waiting |
+| Full path in the built-in browser on the owner's Windows PC | **Yes**, see "Run on the owner's Windows PC" below |
+| Owner's yes | **Yes, 4 December 2026** |
 
 ## Which database each run used
 
@@ -35,6 +36,26 @@ reach that container, so it was not used. Sizes 1440 × 900 and 390 × 844 with 
 - Problems found in check 1 and fixed: audit history order, no swipe hint on phone tables, two setup wording gaps, lock file changed by `npm install`. Found in check 2 and fixed after it (tests rerun, 97/97 on both databases; the case page re-checked at both sizes by the main session): no `h1` on the case page, alarming "Something went wrong" title on a 409, "1 open named invitations".
 - Not driven in a browser: the full path with JavaScript turned off (the app has no scripts and uses plain forms; sign-in without JavaScript was checked), and the "Revoke membership" button in check 2 (it was clicked in check 1 and is covered by tests).
 
+## Run on the owner's Windows PC (3 December 2026)
+
+The owner set the app up from `app/SETUP-WINDOWS.md` (PGlite, seed) and started it at `http://localhost:3000`. Claude drove
+it in the built-in browser pane on that PC at 1440 × 900 and 390 × 844.
+
+- Path: Westport Marine Fuels applied → Iris rejected with a reason → the status page showed "Rejected" and the reason →
+  corrected (FICT-NL-8008) and resubmitted as version 2, version 1 kept → Iris approved → invited Lena Voss to
+  DGT-2027-027 as supplier → the invite appeared only in the message preview → Lena set a test password and was signed in.
+  A second click on "Reject" after the rejection was refused with 409.
+- Lena (rival supplier): case page shows no price, offer or offer revision ("Other companies' offers are private");
+  `doc_offer_v1` 403; the CSV export and `/api/cases/DGT-2027-027` contain no price or North Quay details; admin pages 403.
+- Seeded accounts: Mara, Leon, Omar and Iris open the case, both documents and the export; Eva opens the case (introduction
+  only) but the documents and export are 403; Tom (revoked) and Sofia (unrelated) can sign in but get 403 on the case, documents
+  and export; only Iris opens `/admin/applications` and `/admin/companies`.
+- Iris revoked Lena's membership (a reason is required, 422 without one): Lena's case, document, export and API links
+  answered 403 at once, and her trade desk shows "Revoked" with the reason.
+- Phone size: the case page fits 390 px with no sideways scrolling.
+- Noted, not changed: any signed-in person on the local machine can open the message preview (loopback and `DEV_PREVIEW`
+  only); a rival supplier sees the history line that Eva introduced the parties, without other company names or prices.
+
 ## Backed by the database, simulated, untested
 
 **Backed by the database (and tested):** applications and every submitted version, rejection reasons, approvals, companies,
@@ -50,8 +71,7 @@ and the outbox of messages that would be sent.
 - Payments, deployment and market data: not built; `/health` reports them off and the app refuses to start if `LIVE_MESSAGING` or `PAYMENTS` is `true`.
 
 **Untested:**
-- Windows itself (PowerShell, `Copy-Item`, execution policy, Edge, Node 24 and npm 11). The checks ran on Linux with Node 22.
-- The built-in browser pane on the owner's PC.
+- The automated test suite (`npm test`) on Windows: the 97 tests ran on Linux with Node 22.
 - A real email client.
 
 ## Fictional test data added for these tests (not in the sources)

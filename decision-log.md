@@ -11,6 +11,13 @@ Details of each milestone are in its prompt file, `milestones/<milestone>/instru
 | 2026-12-03 | Harness | The course harness is used for this project, changed for an app built in milestones. | Me |
 | 2026-12-03 | Harness | Source files live unchanged in `Diesel-Global-Trading-2027/`; the app goes in `app/`. | Me |
 | 2026-12-03 | Harness | Live messaging, payments, deployment and real market data stay off until I authorize them. | Me |
+| 2026-12-04 | M1 | Milestone 1 (company admission and partner sign-in) approved after the run on my Windows PC. | Me |
+| 2026-12-03 | M1 | Local database is PGlite (PostgreSQL in WebAssembly) by default; real PostgreSQL through `DATABASE_URL`. Tests run on both. | Claude |
+| 2026-12-03 | M1 | Stack: Node.js + TypeScript (tsx), Fastify, server-rendered pages without JavaScript, plain SQL migrations, Vitest. | Claude |
+| 2026-12-03 | M1 | Applicants use a private status link instead of an account; partners join only through named invitations. | Claude |
+| 2026-12-03 | M1 | A revoked member can sign in but is refused every company and case record, from the next request on. | Claude |
+| 2026-12-03 | M1 | Rival supplier-side companies never see another company's quote, offer document, history entries or introduction. | Claude |
+| 2026-12-03 | M1 | Two companies cannot share a name; such an application is rejected with a reason. | Claude |
 
 ## Open questions for me (before the live pilot)
 
@@ -21,3 +28,9 @@ From `Diesel-Global-Trading-2027/CLAUDE.md`, "End-of-session handoff":
 3. Who pays membership or service fees, at what rate and after which event?
 4. Who may approve access, select offers, sign, acknowledge delivery and confirm payment?
 5. Which mailbox, messaging channels and market data rights are available?
+
+## Open questions from milestone 1
+
+6. Rival-bid privacy was added from "Leon cannot see rival bids". Is hiding the introduction from rival suppliers what you want too?
+7. Which admission evidence must an application carry for the real pilot? The sources name none, so milestone 1 asks for company, country, registration number, website, commercial role, contact and a trading summary.
+8. Milestone 1 was checked on Linux only. Please confirm it runs on your Windows PC, or tell me what failed.
