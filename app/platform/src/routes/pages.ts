@@ -38,7 +38,7 @@ const NOTICES: Record<string, string> = {
   selected: 'Revision selected. The award is locked to it and contract v1 is drafted.',
   contract_replaced: 'Draft contract replaced. The earlier version is kept.',
   signed: 'Signature recorded (simulated, not legally binding).',
-  discharge: 'Discharge evidence recorded. The buyer can now confirm receipt.',
+  discharge: 'Discharge evidence recorded. The buyer has been told and will check it against the contract quantity.',
   discrepancy: 'Discrepancy reported. An exception is open with the reviewer and closure is blocked.',
   resolved: 'Exception resolved. The buyer can now confirm the agreed quantity.',
   delivered: 'Delivery confirmed.',
