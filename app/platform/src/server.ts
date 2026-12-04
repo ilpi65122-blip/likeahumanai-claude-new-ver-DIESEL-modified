@@ -72,7 +72,7 @@ export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('Referrer-Policy', 'same-origin'); // links carry private tokens: never send them to other sites
     reply.header('X-Frame-Options', 'DENY');
-    reply.header('Content-Security-Policy', "default-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'none'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    reply.header('Content-Security-Policy', "default-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
     if (!req.url.startsWith('/static/') && !req.url.startsWith('/images/')) reply.header('Cache-Control', 'no-store');
     return payload;
   });
