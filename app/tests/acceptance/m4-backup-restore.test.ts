@@ -84,6 +84,9 @@ describe('Restore in isolation (MVP build order step 4)', () => {
     expect(s.documents).toEqual(original.documents);
     expect(s.historyEntries).toBe(original.historyEntries);
   });
+  it('the copy shows JARVIS as offline (no heartbeat carried over from the working database)', async () => {
+    expect((await copy!.query(`SELECT last_heartbeat FROM jarvis_state`)).rows[0].last_heartbeat).toBeNull();
+  });
   it('the working database is unchanged by the restore', async () => {
     expect(await caseSummary(t.db, CASE_ID)).toEqual(original);
   });

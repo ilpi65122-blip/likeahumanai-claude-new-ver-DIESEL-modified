@@ -6,11 +6,11 @@ Date: 4 December 2026. Branch `m4-jarvis`. All people, companies, emails, prices
 
 | Check ("Done when") | Result |
 |---|---|
-| Every acceptance check of this milestone written as a test and passing | **Yes: 171 new tests, 171 passed, 0 failed** |
+| Every acceptance check of this milestone written as a test and passing | **Yes: 178 new tests, 178 passed, 0 failed** |
 | The 538 tests of milestones 1 to 3 still pass (after merging the design restyle from `main`) | **Yes: 538 passed**, none changed |
-| All 709 tests on PGlite (default `npm test`) | **709 passed, 0 failed** |
-| All 709 tests on real PostgreSQL 16 (`TEST_DATABASE_URL`, `RESTORE_TEST_DATABASE_URL`) | **709 passed, 0 failed** (after one test-setup fix, below) |
-| Worker tests with two real processes (platform on a port, JARVIS as a child process) | **21 passed** (part of the 171) |
+| All 716 tests on PGlite (default `npm test`) | **716 passed, 0 failed** |
+| All 716 tests on real PostgreSQL 16 (`TEST_DATABASE_URL`, `RESTORE_TEST_DATABASE_URL`) | **716 passed, 0 failed** (after one test-setup fix, below) |
+| Worker tests with two real processes (platform on a port, JARVIS as a child process) | **27 passed** (part of the 178) |
 | `npm run typecheck` | Clean |
 | Setup from a fresh clone of `m4-jarvis` | _pending: checker_ |
 | Browser at 1440 × 900 and 390 × 844 (touch) | _pending: checker_ |
@@ -27,8 +27,26 @@ Date: 4 December 2026. Branch `m4-jarvis`. All people, companies, emails, prices
 | `m4-delivery-retries.test.ts` | 17 | Attempt keys deduplicate; gave up = failed, shown to Iris only; only Iris retries; delivered once, one audit entry. |
 | `m4-worker-restart.test.ts` | 13 | JARVIS stopped right after saving a task, restarted: one task, one draft, each event acknowledged once. Cursor reset and full replay: still one task, one draft, one sent message. Inbox file matched and moved; a dropped duplicate stored once. |
 | `m4-worker-delivery.test.ts` | 8 | Provider times out after accepting: the receipt check finds it, nothing sent twice. Provider refuses: gave up after the set tries, Iris retries, one message. |
-| `m4-backup-restore.test.ts` | 9 | Backup with SHA-256 manifest; restore into a separate database gives the same status, selected v2, contract versions, document checksums and history; the original is untouched; the copy serves the case (Sofia 403). A changed file is refused and nothing is restored. |
+| `m4-backup-restore.test.ts` | 10 | Backup with SHA-256 manifest; restore into a separate database gives the same status, selected v2, contract versions, document checksums and history; the original is untouched; the copy serves the case (Sofia 403). A changed file is refused and nothing is restored. |
+| `m4-inbox-robustness.test.ts` | 6 | Added after checker run 1: a broken inbox file or a bad attachment path is set aside with a reason, JARVIS carries on and every event is still acknowledged; a sample copied in by hand is matched; Tom (revoked) gets 403 on the JARVIS page. |
 | `m4-pages.test.ts` | 13 | `/jarvis` for Mara and Iris, privacy for Ines, Eva, Sofia; offline badge; case page panel; desk counts. |
+
+## Checker run 1 (fresh clone, Playwright Chromium at 1440 × 900 and 390 × 844 with touch, all 8 accounts)
+
+Everything in the walkthrough worked and every forbidden try was refused. Fixed afterwards:
+1. One unusable file in the simulated inbox (a sample JSON copied in by hand) made JARVIS retry it forever and blocked all
+   other events while the page said "online". Now such a file goes to `mailbox/rejected` with its reason and JARVIS carries on;
+   a hand-copied sample is read like a dropped one. New tests in `m4-inbox-robustness.test.ts`.
+2. Tom (revoked) could open `/jarvis` (empty queues, no case data). Now 403.
+3. The restored copy showed "JARVIS online" for a minute from the old heartbeat. Now it starts offline.
+4. Approving the JARVIS correction draft only sends the message; Mara must still return the offer. The draft card now says so
+   and links to "Request missing specification" (which closes the draft by itself).
+5. SETUP: port tip no longer suggests 3100 (JARVIS's port); `npm run backup` needs the same port as the app; the mailbox
+   folders survive `db:reset`.
+
+Kept as designed: Eva (broker) gets the introduction-only view of the case (200), as in milestone 1. After the award Leon can
+get both the platform's own step message and an operator-approved JARVIS handoff reminder; the handoff is a reminder Iris
+chooses to send.
 
 ## Fix found by the PostgreSQL run
 

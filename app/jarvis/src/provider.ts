@@ -1,12 +1,15 @@
 // The SIMULATED email provider: local folders only. Nothing is received from or sent to a real mailbox.
 //   inbox/      emails waiting for the inbox agent (dropped from the mailbox page or by the demo)
 //   processed/  emails JARVIS handed to the platform
+//   rejected/   files JARVIS could not read as an email (with a .reason.txt); they never block the other work
 //   sent/       notifications the provider "accepted" (one file per accepted send; no real delivery)
 // Like a plain mail server it does not deduplicate sends itself: JARVIS checks receipts (lookup) before any send.
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { FailureMode } from './config.js';
+
+export class InboxFormatError extends Error {}
 
 export class ProviderError extends Error {
   constructor(public kind: 'timeout' | 'refused', message: string) { super(message); }
@@ -20,13 +23,14 @@ export interface InboxEmail {
 export interface SentRecord { providerMessageId: string; idempotencyKey: string; to: string; subject: string; body: string; acceptedAt: string; simulated: true; }
 
 export class SimulatedMailbox {
-  readonly inbox: string; readonly processed: string; readonly sent: string; private settings: string;
+  readonly inbox: string; readonly processed: string; readonly rejected: string; readonly sent: string; private settings: string;
   constructor(public dir: string, private samplesDir: string, private defaultMode: FailureMode) {
     this.inbox = path.join(dir, 'inbox');
     this.processed = path.join(dir, 'processed');
+    this.rejected = path.join(dir, 'rejected');
     this.sent = path.join(dir, 'sent');
     this.settings = path.join(dir, 'settings.json');
-    for (const d of [this.inbox, this.processed, this.sent]) mkdirSync(d, { recursive: true });
+    for (const d of [this.inbox, this.processed, this.rejected, this.sent]) mkdirSync(d, { recursive: true });
   }
 
   failureMode(): FailureMode {
@@ -47,8 +51,42 @@ export class SimulatedMailbox {
     return readdirSync(this.inbox).filter((f) => f.endsWith('.json')).sort();
   }
 
+  /** Reads and checks one inbox file. A sample file copied in by hand may name its attachment by `file` (a path in
+   *  app/samples); that is read here. Anything else that is not a complete email throws InboxFormatError. */
   read(file: string): InboxEmail {
-    return JSON.parse(readFileSync(path.join(this.inbox, file), 'utf8'));
+    let e: any;
+    try { e = JSON.parse(readFileSync(path.join(this.inbox, file), 'utf8')); } catch { throw new InboxFormatError('The file is not valid JSON.'); }
+    if (!e || typeof e !== 'object') throw new InboxFormatError('The file is not an email.');
+    for (const k of ['messageId', 'from', 'subject']) if (typeof e[k] !== 'string' || !e[k].trim()) throw new InboxFormatError(`The email has no "${k}".`);
+    if (e.attachments !== undefined && !Array.isArray(e.attachments)) throw new InboxFormatError('"attachments" is not a list.');
+    const attachments = (e.attachments ?? []).map((a: any, i: number) => {
+      if (!a || typeof a.filename !== 'string') throw new InboxFormatError(`Attachment ${i + 1} has no file name.`);
+      if (typeof a.contentBase64 === 'string') return { filename: a.filename, mimeType: a.mimeType ?? 'application/octet-stream', contentBase64: a.contentBase64 };
+      if (typeof a.file === 'string') {
+        const p = path.resolve(path.join(this.samplesDir, 'emails'), a.file);
+        if (!p.startsWith(this.samplesDir + path.sep) || !existsSync(p)) throw new InboxFormatError(`Attachment ${i + 1} names a file that is not in the samples folder.`);
+        return { filename: a.filename, mimeType: a.mimeType ?? 'application/pdf', contentBase64: readFileSync(p).toString('base64') };
+      }
+      throw new InboxFormatError(`Attachment ${i + 1} has no content.`);
+    });
+    return { messageId: e.messageId, from: e.from, to: typeof e.to === 'string' ? e.to : 'cases@dgt.example', subject: e.subject,
+      body: typeof e.body === 'string' ? e.body : '', receivedAt: typeof e.receivedAt === 'string' ? e.receivedAt : new Date().toISOString(), attachments };
+  }
+
+  /** Moves a file JARVIS could not use out of the inbox, with the reason next to it, so it never blocks other work. */
+  reject(file: string, reason: string) {
+    const from = path.join(this.inbox, file);
+    if (!existsSync(from)) return;
+    renameSync(from, path.join(this.rejected, file));
+    writeFileSync(path.join(this.rejected, `${file}.reason.txt`), `${reason}\n`);
+  }
+
+  listRejected(): { file: string; reason: string }[] {
+    return readdirSync(this.rejected).filter((f) => f.endsWith('.json')).sort().reverse().slice(0, 30).map((f) => {
+      let reason = '';
+      try { reason = readFileSync(path.join(this.rejected, `${f}.reason.txt`), 'utf8').trim(); } catch { /* none */ }
+      return { file: f, reason };
+    });
   }
 
   markProcessed(file: string) {

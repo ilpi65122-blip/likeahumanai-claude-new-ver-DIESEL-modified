@@ -72,6 +72,8 @@ function draftCard(actor: Actor, d: any, x: JarvisExtras, back: string): Raw {
     ${canDecide ? html`
       ${useLink ? html`<p><a class="btn gold" href="/cases/${d.case_id}?use=${encodeURIComponent((d.sources.find((s: any) => s.type === 'attachment') ?? {}).id ?? '')}#your-offer">Submit the next revision with this attachment</a>
         <span class="small muted">You submit it yourself; JARVIS changes nothing.</span></p>` : ''}
+      ${d.kind === 'correction_request' ? html`<p class="note small">Approving only sends this message; the offer stays under review. To return the offer
+        and tell Leon in one step, use <a href="/cases/${d.case_id}">Request missing specification</a> on the case page; this draft then closes by itself.</p>` : ''}
       <form method="post" action="/jarvis/drafts/${d.id}/approve" class="stack">
         ${csrf(actor)}<input type="hidden" name="expected_version" value="${d.version}"><input type="hidden" name="back" value="${back}">
         ${selfDraft ? html`<p style="white-space:pre-line">${d.body}</p>` : html`

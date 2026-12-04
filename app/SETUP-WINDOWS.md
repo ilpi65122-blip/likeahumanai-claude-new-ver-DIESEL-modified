@@ -93,7 +93,7 @@ npm start
 The first start creates the database and the fictional sample data, then prints the test accounts.
 Open **http://localhost:3000** in Edge or Chrome. Stop the app with **Ctrl+C**.
 
-If port 3000 is busy: `$env:PORT=3100; npm start` and open http://localhost:3100.
+If port 3000 is busy: `$env:PORT=3005; npm start` and open http://localhost:3005 (not 3100: JARVIS uses that).
 
 ## 4. Test accounts
 
@@ -191,13 +191,17 @@ Rival privacy: Ines (Saltmarsh) sees no JARVIS item about North Quay; Eva, Tom a
 **Backup and restore in isolation** (with the app running, in a third window in `app`):
 
 ```powershell
-npm run backup
+npm run backup                              # if the app runs on another port, set the same $env:PORT first
 npm run restore -- "backups\backup-DATE"   # the folder name that npm run backup printed
 ```
 
 The restore checks every file's SHA-256 checksum, loads a **separate copy** (folder `app\restored\...`) and starts it at
 http://localhost:3200, where DGT-2027-027 opens on its selected revision. Your working data at port 3000 is not touched.
-Stop the copy with Ctrl+C.
+Stop the copy with Ctrl+C. The copy shows JARVIS as offline: no JARVIS is connected to it.
+
+If a file in the JARVIS inbox is not a usable email (for example a sample file copied by hand with a broken attachment),
+JARVIS moves it to `app\.jarvis\mailbox\rejected` with the reason and carries on; the mailbox page lists it under
+"Set aside". `npm run db:reset` does not empty the mailbox folders; delete `app\.jarvis\mailbox` to start them fresh.
 
 ## 6. Run the tests
 

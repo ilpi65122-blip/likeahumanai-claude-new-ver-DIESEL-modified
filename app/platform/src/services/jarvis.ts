@@ -640,6 +640,7 @@ function emailVisible(access: CaseAccess | null, a: Actor, e: any, op: boolean) 
 /** The JARVIS screen for the signed-in person: only items they may see. */
 export async function queueFor(q: Queryable, actor: Actor | null, opts: { caseId?: string } = {}) {
   const a = requireActor(actor);
+  if (!a.memberships.some(isActiveMembership)) throw forbidden('JARVIS is for members with an active membership.');
   const op = isOperator(a, 'case.view_all');
   const accessOf = await accessCache(q, a);
   const caseFilter = opts.caseId ?? null;

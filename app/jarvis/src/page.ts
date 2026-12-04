@@ -26,6 +26,7 @@ export function startPage(config: JarvisConfig, worker: ReturnType<typeof create
   const render = (notice = '') => {
     const pending = mailbox.pending();
     const processed = mailbox.listProcessed();
+    const rejected = mailbox.listRejected();
     const sent = mailbox.listSent().slice(0, 30);
     const mode = mailbox.failureMode();
     const pdfs = readdirSync(config.samplesDir).filter((f) => f.endsWith('.pdf'));
@@ -67,7 +68,8 @@ ${Object.entries(SAMPLES).map(([k, v]) => `<form method="post" action="/drop"><i
 </div>
 <div class="grid" style="margin-top:14px">
 <section class="card"><h2>Inbox (${pending.length} waiting)</h2>${pending.length ? `<ul>${pending.map((f) => `<li>${esc(f)}</li>`).join('')}</ul>` : '<p class="small">Empty. JARVIS hands each email to the platform within a few seconds.</p>'}
-<h2 style="margin-top:12px">Handed to the platform</h2>${processed.length ? `<ul>${processed.map((e) => `<li>${esc(e.from)} · “${esc(e.subject)}” · ${e.attachments.length} attachment(s)</li>`).join('')}</ul>` : '<p class="small">None yet.</p>'}</section>
+<h2 style="margin-top:12px">Handed to the platform</h2>${processed.length ? `<ul>${processed.map((e) => `<li>${esc(e.from)} · “${esc(e.subject)}” · ${e.attachments.length} attachment(s)</li>`).join('')}</ul>` : '<p class="small">None yet.</p>'}
+${rejected.length ? `<h2 style="margin-top:12px">Set aside (not a usable email)</h2><ul>${rejected.map((r) => `<li>${esc(r.file)} · ${esc(r.reason)}</li>`).join('')}</ul>` : ''}</section>
 <section class="card"><h2>Sent folder (${sent.length}) <span class="sim">Not really sent</span></h2>${sent.length ? sent.map((s) => `<p class="small"><b>To ${esc(s.to)}</b> · ${esc(s.acceptedAt)}<br>${esc(s.subject)}</p>`).join('') : '<p class="small">Nothing yet.</p>'}</section>
 <section class="card"><h2>JARVIS log</h2><pre>${esc(state.log.slice(0, 60).join('\n')) || 'Nothing yet.'}</pre></section>
 </div>

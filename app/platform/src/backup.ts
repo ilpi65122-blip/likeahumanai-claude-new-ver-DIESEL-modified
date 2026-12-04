@@ -137,6 +137,8 @@ export async function restoreInto(db: Db, snap: Snapshot): Promise<Record<string
     }
     // Sign-ins do not travel with a backup: everyone signs in again on the restored copy.
     await q.query(`DELETE FROM sessions`);
+    // The copy has no JARVIS of its own yet: show it as offline instead of carrying over the old heartbeat.
+    if (present.has('jarvis_state')) await q.query(`UPDATE jarvis_state SET last_heartbeat = NULL`);
   });
   return counts;
 }

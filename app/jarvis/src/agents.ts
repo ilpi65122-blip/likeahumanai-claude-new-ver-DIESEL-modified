@@ -8,7 +8,7 @@ import { PlatformError } from './api.js';
 import { allMatch, checkSheet, compareRevisions, type Finding } from './checks.js';
 import type { JarvisConfig } from './config.js';
 import { readPdf } from './pdf.js';
-import { ProviderError, type SimulatedMailbox } from './provider.js';
+import { InboxFormatError, ProviderError, type InboxEmail, type SimulatedMailbox } from './provider.js';
 
 export interface Ctx {
   api: PlatformApi;
@@ -37,14 +37,31 @@ async function saveTask(c: Ctx, body: Record<string, unknown>) {
 export async function processInbox(c: Ctx): Promise<number> {
   let n = 0;
   for (const file of c.mailbox.pending()) {
-    const e = c.mailbox.read(file);
+    let e: InboxEmail;
+    try { e = c.mailbox.read(file); } catch (err) {
+      if (!(err instanceof InboxFormatError)) throw err;
+      c.mailbox.reject(file, err.message);
+      c.log(`Inbox file ${file} is not a usable email (${err.message}). Moved to the rejected folder; other work goes on.`);
+      n++;
+      continue;
+    }
     const attachments = e.attachments.map((a) => {
       const content = Buffer.from(a.contentBase64, 'base64');
       const pdf = readPdf(content);
       return { filename: a.filename, mimeType: a.mimeType, contentBase64: a.contentBase64,
         check: { isPdf: pdf.isPdf, readable: pdf.readable, problem: pdf.problem ?? null, textLength: pdf.text.length } };
     });
-    const r = await c.api.inbound({ providerMessageId: e.messageId, from: e.from, to: e.to, subject: e.subject, body: e.body, receivedAt: e.receivedAt, attachments });
+    let r;
+    try {
+      r = await c.api.inbound({ providerMessageId: e.messageId, from: e.from, to: e.to, subject: e.subject, body: e.body, receivedAt: e.receivedAt, attachments });
+    } catch (err) {
+      // The platform refused this email's format (4xx): set it aside. Offline or server errors: keep it and try again later.
+      if (!(err instanceof PlatformError) || ![400, 413, 415, 422].includes(err.status)) throw err;
+      c.mailbox.reject(file, `The platform refused it: ${err.message}`);
+      c.log(`Email ${e.messageId} refused by the platform (${err.message}). Moved to the rejected folder; other work goes on.`);
+      n++;
+      continue;
+    }
     c.log(`Email ${e.messageId} from ${e.from}: ${r.duplicate ? 'already received (stored once)' : r.status === 'matched' ? `matched to ${r.caseId}` : `manual review (${r.reason})`}`);
     c.mailbox.markProcessed(file);
     n++;
