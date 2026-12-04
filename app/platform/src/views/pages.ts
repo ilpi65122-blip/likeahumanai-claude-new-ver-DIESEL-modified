@@ -5,7 +5,7 @@ import type { MemberRow, OrganizationRow } from '../services/organizations.js';
 import { esc, fmtDate, fmtDateTime, fmtNumber, html, raw, type Raw } from './html.js';
 import { pill } from './layout.js';
 import { quotingSection, type CaseExtras } from './rfq.js';
-import { partnerGlobe, routeMap } from './motion.js';
+import { offerTeardown, partnerGlobe, revisionWipe, routeMap } from './motion.js';
 import { caseRail, initials } from './chrome.js';
 
 type Errors = Record<string, string> | undefined;
@@ -17,7 +17,7 @@ const csrf = (actor: Actor) => html`<input type="hidden" name="_csrf" value="${a
 
 export function landingHero(): Raw {
   return html`<section class="hero cine" aria-labelledby="hero-title">
-    <div class="field" aria-hidden="true"><i class="glow g1"></i><i class="glow g2"></i><i class="glow g3"></i><i class="floor"></i></div>
+    <div class="cine-field" aria-hidden="true"><i class="glow g1"></i><i class="glow g2"></i><i class="glow g3"></i><i class="floor"></i></div>
     <div class="wrap">
     <div class="hero-copy">
       <p class="chip-live"><i></i>Private pilot · fictional data</p>
@@ -44,6 +44,11 @@ export function landingHero(): Raw {
   </div></section>`;
 }
 
+// Public showcase only: generic sample values, no case or company record.
+const SAMPLE_V1 = { label: 'v1', price: 700, currency: 'USD', deliveryBasis: 'Delivered, sample port', freight: 'included', validUntil: '2027-01-05',
+  paymentTerms: 'Sample terms', specificationDocumentId: null, selectable: false, blockedReason: 'Specification sheet missing' };
+const SAMPLE_V2 = { ...SAMPLE_V1, label: 'v2', specificationDocumentId: 'sample', selectable: true, blockedReason: undefined };
+
 export function landing(): Raw {
   return html`
   <section aria-labelledby="why">
@@ -51,6 +56,19 @@ export function landing(): Raw {
     <h2 id="why">One agreed version of the deal</h2>
     <p style="max-width:780px">A quote in email, a revised window in chat and a missing specification can leave the buyer unsure which terms to sign.
     DGT links each negotiation, approval, delivery and invoice to one cargo record. The supplier and buyer contract directly.</p>
+  </section>
+  <section class="section" aria-labelledby="watch">
+    <p class="sample-tag">ILLUSTRATION · SAMPLE VALUES, NOT A LIVE CASE</p>
+    <h2 id="watch" style="margin-top:12px">Watch one cargo move</h2>
+    <p style="max-width:720px">Inside the private workspace every cargo record moves like this: the route to the delivery port, the offer opened up term by term, and each revision kept beside the one it replaced.</p>
+    <div class="showcase">
+      <div class="show wide"><p class="show-h"><b>1</b><span>Route flyover<small>The camera follows the agreed route to the delivery port.</small></span></p>
+        ${routeMap({ destination: 'Sample port', windowFrom: '2027-01-10', windowTo: '2027-01-15', quantity: 10000, settlement: 'Sample cargo' })}</div>
+      <div class="show"><p class="show-h"><b>2</b><span>Offer, opened up<small>Each term lifts out so the buyer checks it before selecting.</small></span></p>
+        ${offerTeardown('Sample supplier', SAMPLE_V2, 10000)}</div>
+      <div class="show"><p class="show-h"><b>3</b><span>Revision beside revision<small>The earlier version is kept; the change is scanned and marked.</small></span></p>
+        ${revisionWipe('Sample supplier', SAMPLE_V1, SAMPLE_V2)}</div>
+    </div>
   </section>
   <section class="section" aria-labelledby="how">
     <h2 id="how">How access works</h2>
@@ -160,7 +178,7 @@ function historyList(rows: any[]): Raw {
 }
 
 export function signInPage(email: string, message?: string, next?: string): Raw {
-  return html`<div style="max-width:480px;margin:0 auto">
+  return html`<div class="signin-split"><div>
     <p class="eyebrow">Partner sign-in</p><h1>Sign in</h1>
     ${message ? html`<div class="flash bad" role="alert">${message}</div>` : ''}
     <form class="stack card" method="post" action="/signin">
@@ -170,6 +188,12 @@ export function signInPage(email: string, message?: string, next?: string): Raw 
       <div class="actions"><button class="btn" type="submit">Sign in</button></div>
     </form>
     <p class="small muted section">New partners sign in after accepting a named invitation from DGT. No account yet? <a href="/apply">Request access</a>.</p>
+  </div>
+  <div class="pass-stage" aria-hidden="true"><div class="pass3d">
+    <div class="pass-face"><span class="pass-chip"></span><b>DGT PARTNER PASS</b><span class="pass-sub">Named · private · revocable</span>
+      <span class="pass-rows"><i>Company membership</i><i>Case assignment</i><i>Action permission</i></span>
+      <span class="pass-foot">Checked on every request</span></div>
+    <i class="pass-glare"></i></div></div>
   </div>`;
 }
 
@@ -259,6 +283,7 @@ export function deskPage(actor: Actor, cases: any[], operatorData?: { pending: A
     ${cases.length ? html`<div class="cards">${cases.map((c) => c.scope === 'case' ? html`<a class="card" href="/cases/${c.id}" style="text-decoration:none;color:inherit">
         <p class="eyebrow">${c.id} · ${c.roleLabel}</p><h3>${c.title}</h3>
         <p><span class="pill pending">${c.status}</span></p>
+        <div class="mini-rail" aria-hidden="true">${caseRail(c.status)}</div>
         <p class="small"><strong>Responsible:</strong> ${c.responsible}<br><strong>Next action:</strong> ${c.nextAction}${c.replyDeadline ? html`<br><strong>Replies due:</strong> ${fmtDate(c.replyDeadline)}` : ''}</p>
         <span style="color:var(--link);font-weight:600">Open case →</span></a>`
       : html`<a class="card" href="/cases/${c.id}" style="text-decoration:none;color:inherit"><p class="eyebrow">${c.id} · ${c.roleLabel}</p><h3>${c.title}</h3>

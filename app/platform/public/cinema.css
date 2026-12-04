@@ -25,7 +25,7 @@ body { background: radial-gradient(1200px 500px at 85% -10%, rgba(7,92,89,.07), 
 
 /* Hero: ambient light field + floor grid, two-tone headline, the whole tanker in a tilted 3D frame, live glass card */
 .hero.cine { position: relative; overflow: hidden; isolation: isolate; background: #061a1e; color: #fff; }
-.field { position: absolute; inset: 0; z-index: -1; overflow: hidden; perspective: 600px; }
+.cine-field { position: absolute; inset: 0; z-index: -1; overflow: hidden; perspective: 600px; }
 .glow { position: absolute; border-radius: 50%; filter: blur(60px); opacity: .9; }
 .glow.g1 { width: 55vw; height: 55vw; left: -10vw; top: -25vw; background: radial-gradient(closest-side, rgba(13,110,104,.9), transparent); animation: drift1 18s ease-in-out infinite alternate; }
 .glow.g2 { width: 40vw; height: 40vw; right: -8vw; top: 10%; background: radial-gradient(closest-side, rgba(189,115,60,.55), transparent); animation: drift2 22s ease-in-out infinite alternate; }
