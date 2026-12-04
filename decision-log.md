@@ -28,6 +28,8 @@ Details of each milestone are in its prompt file, `milestones/<milestone>/instru
 | 2026-12-04 | M3 | Discharge records add up; a quantity that differs from the contract can only be reported as a discrepancy, which the operator resolves with an agreed quantity. | Claude |
 | 2026-12-04 | M3 | Invoice amount = accepted quantity × contract price, computed by the server. A bank reference counts once; a short payment opens an exception. | Claude |
 | 2026-12-04 | M3 | Only the operator closes, and only with both signatures, confirmed delivery, balance 0 and no open exception. | Claude |
+| 2026-12-04 | Design | Cinematic restyle approved and merged: dark blue-hour field on every page, CSS 3D motion (route flyover, opened-up offer, revision sheets, partner globe), looping animations, cursor spotlight and card tilt. Styling and markup only; no business rule changed. | Me |
+| 2026-12-04 | Design | The Content-Security-Policy now allows scripts from the app itself only (`script-src 'self'`, was `'none'`), for `public/spotlight.js`, which only moves the light. Inline and outside scripts stay blocked; every page works without it. | Claude |
 
 ## Open questions for me (before the live pilot)
 
