@@ -47,3 +47,38 @@ export function sampleSpecificationPdf(): Buffer {
     'All people, companies, values and dates are fictional.',
   ]);
 }
+
+/** Fictional discharge evidence for DGT-2027-027: 25,000 t discharged in Rotterdam on 12 March 2027 (milestone 3). */
+export function sampleDischargePdf(quantity = '25,000'): Buffer {
+  return textPdf([
+    'FICTIONAL SAMPLE - NOT A REAL DISCHARGE RECORD',
+    '',
+    'Discharge record (certificate of quantity) - case DGT-2027-027',
+    'Seller: North Quay (fictional)   Buyer: Delta Fuels (fictional)',
+    '',
+    'Vessel: MT Quay Spirit (fictional)',
+    'Discharge port: Rotterdam',
+    'Discharge completed: 12 March 2027',
+    `Quantity discharged: ${quantity} metric tonnes`,
+    'Product: Diesel, maximum sulfur 10 ppm',
+    '',
+    'All people, companies, vessels, values and dates are fictional.',
+  ]);
+}
+
+/** Fictional bank statement line for North Quay: a receipt from Delta Fuels (milestone 3). */
+export function sampleBankStatementPdf(amount = '17,750,000.00', reference = 'NQ-BANK-2027-0409-001', valueDate = '9 April 2027'): Buffer {
+  return textPdf([
+    'FICTIONAL SAMPLE - NOT A REAL BANK STATEMENT',
+    '',
+    'Bank statement extract - North Quay (fictional)',
+    '',
+    `Value date: ${valueDate}`,
+    `Bank reference: ${reference}`,
+    'Payer: Delta Fuels (fictional)',
+    `Amount credited: USD ${amount}`,
+    'Remittance information: DGT-2027-027 / INV-DGT-2027-027-01',
+    '',
+    'No money moved through DGT. All people, companies, values and dates are fictional.',
+  ]);
+}

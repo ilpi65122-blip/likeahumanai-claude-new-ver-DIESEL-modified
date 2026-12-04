@@ -9,6 +9,7 @@ import * as invs from '../services/invitations.js';
 import * as orgs from '../services/organizations.js';
 import * as cases from '../services/cases.js';
 import * as rfq from '../services/rfq.js';
+import * as stl from '../services/settlement.js';
 import { todayOf } from '../config.js';
 import { formFields } from '../server.js';
 import { newRfqPage, offerPage, type CaseExtras } from '../views/rfq.js';
@@ -34,7 +35,16 @@ const NOTICES: Record<string, string> = {
   offer_revised: 'Revised offer submitted. The earlier revision is kept unchanged.',
   correction: 'Correction requested. The revision is kept and the supplier is assigned the correction.',
   withdrawn: 'Offer withdrawn.',
-  selected: 'Revision selected. The award is locked to it and the request is closed.',
+  selected: 'Revision selected. The award is locked to it and contract v1 is drafted.',
+  contract_replaced: 'Draft contract replaced. The earlier version is kept.',
+  signed: 'Signature recorded (simulated, not legally binding).',
+  discharge: 'Discharge evidence recorded. The buyer can now confirm receipt.',
+  discrepancy: 'Discrepancy reported. An exception is open with the reviewer and closure is blocked.',
+  resolved: 'Exception resolved. The buyer can now confirm the agreed quantity.',
+  delivered: 'Delivery confirmed.',
+  invoiced: 'Cargo invoice issued.',
+  receipt: 'Receipt matched to the invoice. No money moved through DGT.',
+  closed: 'Case closed. The dossier is now read only.',
 };
 
 export async function pageRoutes(app: FastifyInstance, { db, config }: AppContext) {
@@ -189,7 +199,7 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
       return reply.redirect(`/cases/${req.params.id}?notice=${notice}${anchor}`, 303);
     } catch (e) {
       if (!isValidation(e)) throw e;
-      const { specification_file, _csrf, ...values } = body;
+      const { specification_file, evidence_file, statement_file, _csrf, ...values } = body;
       return send(req, reply, `Case ${req.params.id}`, await caseView(actor, req.params.id, { errors: e.fields, values, message: e.message, form }), { status: e.status });
     }
   };
@@ -203,6 +213,18 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
   app.post<OP>('/cases/:id/offers/:offerId/correction', async (req, reply) => caseAction(req, reply, `correction:${req.params.offerId}`, (a, b) => rfq.requestCorrection(db, a, req.params.id, req.params.offerId, b), 'correction', '#offers'));
   app.post<OP>('/cases/:id/offers/:offerId/withdraw', async (req, reply) => caseAction(req, reply, 'withdraw', (a, b) => rfq.withdrawOffer(db, a, req.params.id, req.params.offerId, b), 'withdrawn', '#your-offer'));
   app.post<{ Params: { id: string } }>('/cases/:id/award', async (req, reply) => caseAction(req, reply, 'award', (a, b) => rfq.selectRevision(db, a, req.params.id, b, today()), 'selected', ''));
+  /* Milestone 3: contract, delivery, invoice, payment matching and closure. Same services and checks as the API. */
+  type CP = { Params: { id: string } };
+  app.post<CP>('/cases/:id/contract/versions', async (req, reply) => caseAction(req, reply, 'contract', (a, b) => stl.replaceContract(db, a, req.params.id, b), 'contract_replaced', '#contract'));
+  app.post<CP>('/cases/:id/contract/signatures', async (req, reply) => caseAction(req, reply, 'sign', (a, b) => stl.signContract(db, a, req.params.id, b), 'signed', '#contract'));
+  app.post<CP>('/cases/:id/discharges', async (req, reply) => caseAction(req, reply, 'discharge', (a, b) => stl.recordDischarge(db, a, req.params.id, b), 'discharge', '#delivery'));
+  app.post<CP>('/cases/:id/delivery/discrepancy', async (req, reply) => caseAction(req, reply, 'discrepancy', (a, b) => stl.reportDiscrepancy(db, a, req.params.id, b), 'discrepancy', '#exceptions'));
+  app.post<CP>('/cases/:id/delivery/acceptance', async (req, reply) => caseAction(req, reply, 'accept', (a, b) => stl.acceptDelivery(db, a, req.params.id, b), 'delivered', '#delivery'));
+  app.post<{ Params: { id: string; excId: string } }>('/cases/:id/exceptions/:excId/resolve', async (req, reply) =>
+    caseAction(req, reply, `resolve:${req.params.excId}`, (a, b) => stl.resolveException(db, a, req.params.id, req.params.excId, b), 'resolved', '#delivery'));
+  app.post<CP>('/cases/:id/invoice', async (req, reply) => caseAction(req, reply, 'invoice', (a, b) => stl.issueInvoice(db, a, req.params.id, b), 'invoiced', '#invoice'));
+  app.post<CP>('/cases/:id/receipts', async (req, reply) => caseAction(req, reply, 'receipt', (a, b) => stl.recordReceipt(db, a, req.params.id, b), 'receipt', '#payment'));
+  app.post<CP>('/cases/:id/close', async (req, reply) => caseAction(req, reply, 'close', (a, b) => stl.closeCase(db, a, req.params.id, b), 'closed', ''));
   app.get<OP>('/cases/:id/offers/:offerId', async (req, reply) => {
     const actor = signedIn(req, reply);
     if (!actor) return reply;

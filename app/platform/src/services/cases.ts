@@ -3,6 +3,7 @@ import type { Queryable } from '../db.js';
 import { CASE_ROLE_LABELS, getCaseAccess, isOperator, requireActor, requireCasePermission, type Actor, type CaseAccess } from '../authz.js';
 import { forbidden, notFound } from '../security.js';
 import { offersFor, sellerHeadline } from './rfq.js';
+import { deskFigures, dossierFor, SETTLEMENT_STATUSES, settlementHeadline } from './settlement.js';
 
 export interface CaseRow {
   id: string; title: string; status: string; version: number; responsible_label: string;
@@ -21,15 +22,20 @@ const isSellerSide = (access: CaseAccess) => SELLER_SIDE.has(access.role);
  * Buyer and operator: the case record. Supplier side: its own offer only, never a rival's (milestone 2).
  */
 async function headline(q: Queryable, access: CaseAccess, c: CaseRow) {
+  // Milestone 3: after the award, the dossier gives the status and next action to the buyer, the operator and the
+  // winning company. A supplier that did not win keeps its own offer's view ("Not selected").
+  if (SETTLEMENT_STATUSES.has(c.status)) {
+    const s = await settlementHeadline(q, access, c.id);
+    if (s) return s;
+  }
   if (isSellerSide(access)) return sellerHeadline(q, access, c);
   const href = c.next_action_button === 'Invite a supplier' ? '#invite' : ['Review the offers', 'Request missing specification'].includes(c.next_action_button) ? '#offers' : '';
-  const milestone = ['Sign the contract'].includes(c.next_action_button) ? 3 : undefined;
   return {
     status: c.status, responsible: c.responsible_label,
     nextAction: {
       title: c.next_action_title, detail: c.next_action_detail,
       // The operator views the case but takes no buyer decision.
-      button: access.role === 'operator' ? '' : c.next_action_button, href, ...(milestone ? { milestone } : {}),
+      button: access.role === 'operator' ? '' : c.next_action_button, href,
     },
   };
 }
@@ -50,10 +56,14 @@ export async function listMyCases(q: Queryable, actor: Actor | null) {
     if (access.permissions.includes('case.view')) {
       const h = await headline(q, access, c);
       const deadline = (await q.query<{ reply_deadline: string; status: string }>(`SELECT reply_deadline, status FROM rfqs WHERE case_id = $1`, [id])).rows[0];
+      const figures = SETTLEMENT_STATUSES.has(c.status) ? await deskFigures(q, access, id) : null;
       out.push({
         id: c.id, title: c.title, role: access.role, roleLabel: CASE_ROLE_LABELS[access.role], scope: 'case' as const,
         status: h.status, responsible: h.responsible, nextAction: h.nextAction.title,
         replyDeadline: deadline && deadline.status === 'open' ? new Date(deadline.reply_deadline).toISOString().slice(0, 10) : null,
+        // Milestone 3: open balance and open exceptions, only for the parties of the selected offer and the operator.
+        balance: figures?.balance ?? null, currency: figures?.currency ?? null, openExceptions: figures?.openExceptions ?? [],
+        actionForMe: !!h.nextAction.button,
       });
     } else if (access.permissions.includes('introduction.view')) {
       out.push({ id: c.id, title: 'Introduction record', role: access.role, roleLabel: CASE_ROLE_LABELS[access.role], scope: 'introduction' as const });
@@ -166,8 +176,11 @@ export async function getCase(q: Queryable, actor: Actor | null, caseId: string,
   } else {
     quote = { price: c.quoted_price, basis: c.pricing_basis, revision: c.offer_revision, attachment: c.attachment_state };
   }
-  // A supplier that did not win learns only that its own offer was not selected.
-  const contract = seller && !quoting?.award && quoting?.rfq.status === 'awarded' ? 'Not applicable: another offer was selected' : c.contract_state;
+  // A supplier that did not win learns only that its own offer was not selected: no contract, delivery or settlement.
+  const lost = seller && !quoting?.award && quoting?.rfq.status === 'awarded';
+  const contract = lost ? 'Not applicable: another offer was selected' : c.contract_state;
+  const settlement = lost ? 'Not applicable: another offer was selected' : c.settlement_state;
+  const dossier = !lost && access.permissions.includes('contract.view') ? await dossierFor(q, access, caseId) : null;
   return {
     ...base,
     scope: 'case' as const,
@@ -182,7 +195,7 @@ export async function getCase(q: Queryable, actor: Actor | null, caseId: string,
           windowFrom: c.window_from, windowTo: c.window_to,
           quotedPrice: quote.price, currency: c.price_currency, priceUnit: c.price_unit,
           pricingBasis: quote.basis, offerRevision: quote.revision,
-          attachment: quote.attachment, contract, settlement: c.settlement_state,
+          attachment: quote.attachment, contract, settlement,
         }
       : null,
     parties: await parties(q, caseId, seller ? access.organizationId : undefined),
@@ -190,6 +203,7 @@ export async function getCase(q: Queryable, actor: Actor | null, caseId: string,
     rfq: quoting?.rfq ?? null,
     offers: quoting?.offers ?? [],
     award: quoting?.award ?? null,
+    dossier,
     documents: access.permissions.includes('case.documents.download') ? await documentsFor(q, caseId, access) : [],
     history: access.permissions.includes('case.history.view') ? await history(q, caseId, seller ? access.organizationId : undefined) : [],
   };
@@ -223,6 +237,20 @@ export async function exportCase(q: Queryable, actor: Actor | null, caseId: stri
     rows.push(['Offer status', `${o.company}: ${o.statusLabel}`]);
   }
   if (view.award) rows.push(['Award', `${view.award.company} ${view.award.label} at ${view.award.currency} ${view.award.price}/${view.award.priceUnit}`]);
+  const d = view.dossier;
+  if (d) {
+    if (d.contract) {
+      rows.push(['Contract', `v${d.contract.currentVersion} · ${d.contract.state}`]);
+      for (const s of d.contract.signatures) rows.push(['Signature', `${s.side}: ${s.signer} (${s.organization}) on contract v${s.version} at ${new Date(s.signedAt).toISOString()} · simulated, not legally binding`]);
+    }
+    rows.push(['Quantity ordered', `${d.delivery.ordered} t`], ['Quantity discharged', `${d.delivery.discharged} t`], ['Quantity accepted', d.delivery.accepted ? `${d.delivery.accepted} t` : '']);
+    for (const x of d.delivery.discharges) rows.push(['Discharge record', `${x.vessel} · ${x.location} · ${x.date} · ${x.quantity} t`]);
+    for (const e of d.exceptions) rows.push(['Exception', `${e.kindLabel} · ${e.status} · reviewer ${e.reviewer ?? ''} · ${e.reason}${e.resolution ? ` · resolved: ${e.resolution}` : ''}`]);
+    if (d.invoice) rows.push(['Invoice', `${d.invoice.number} · ${d.invoice.issuer} to ${d.invoice.payer} · ${d.invoice.quantity} t x ${d.invoice.currency} ${d.invoice.unitPrice} = ${d.invoice.currency} ${d.invoice.amount} · due ${d.invoice.dueDate}`]);
+    for (const r of d.receipts) rows.push(['Receipt', `${r.bankReference} · ${r.valueDate} · ${r.payer} · ${r.currency} ${r.amount} matched to the invoice`]);
+    if (d.balance !== null) rows.push(['Open balance', `${d.currency} ${d.balance}`]);
+    rows.push(['Mandate', d.mandate]);
+  }
   return 'field,value\r\n' + rows.map(([k, v]) => `${csv(k)},${csv(v)}`).join('\r\n') + '\r\n';
 }
 

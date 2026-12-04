@@ -9,6 +9,7 @@ import {
 } from '../authz.js';
 import { audit, outbox } from './audit.js';
 import { conflict, forbidden, HttpError, newId, notFound } from '../security.js';
+import { draftContract, refreshCaseHeadline } from './settlement.js';
 
 export const SELLER_SIDE = new Set(['supplier', 'seller_finance']);
 const MAX_PDF_BYTES = 5 * 1024 * 1024;
@@ -218,7 +219,7 @@ export async function sellerHeadline(q: Queryable, access: CaseAccess, c: { id: 
     case 'selected':
       return {
         status: 'Offer selected', responsible: buyer,
-        nextAction: { title: 'Countersign the contract', detail: `The buyer selected your v${cur.revision}. Contract signatures arrive in milestone 3.`, button: 'Countersign the contract', href: '', milestone: 3 },
+        nextAction: { title: 'Countersign the contract', detail: `The buyer selected your v${cur.revision}. The buyer signs the contract first.`, button: '', href: '#contract' },
       };
     default:
       return { status: 'Not selected', responsible: buyer, nextAction: { title: 'No further action', detail: 'The buyer selected another offer. Your offer and its revisions stay in your history.', button: '', href: '' } };
@@ -656,10 +657,13 @@ export async function selectRevision(db: Db, actor: Actor | null, caseId: string
           caseId, caseVersion: version, details: { message: `The buyer selected another offer. ${o.organization_name}'s offer was not selected.`, offer_organization_id: o.organization_id, offer_id: o.id },
         });
       }
+      // Milestone 3: the award opens the dossier with contract v1 drafted from the selected revision.
+      await draftContract(q, caseId, a.userId);
+      await refreshCaseHeadline(q, caseId);
       const winner = await userAndOrg(q, rev.submitted_by, offer.organization_id);
       await outbox(q, {
         type: 'offer.selected', caseId, entityType: 'award', entityId: offer.id, entityVersion: version, recipientName: winner.full_name, recipientEmail: winner.email,
-        subject: `${caseId}: your offer v${rev.revision} was selected`, body: `Dear ${winner.full_name},\n\nThe buyer selected ${offer.organization_name}'s offer v${rev.revision} on ${caseId}. Contract signatures follow in the next step.\n\nDGT operations (local preview, not sent)`,
+        subject: `${caseId}: your offer v${rev.revision} was selected`, body: `Dear ${winner.full_name},\n\nThe buyer selected ${offer.organization_name}'s offer v${rev.revision} on ${caseId}. Contract v1 is drafted from your revision; the buyer signs first, then you countersign the same version.\n\nDGT operations (local preview, not sent)`,
         linkPath: `/cases/${caseId}`,
       });
       for (const o of losers) {

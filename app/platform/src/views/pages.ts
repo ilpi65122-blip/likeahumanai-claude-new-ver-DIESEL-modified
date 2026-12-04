@@ -5,6 +5,7 @@ import type { MemberRow, OrganizationRow } from '../services/organizations.js';
 import { esc, fmtDate, fmtDateTime, fmtNumber, html, raw, type Raw } from './html.js';
 import { pill } from './layout.js';
 import { quotingSection, type CaseExtras } from './rfq.js';
+import { dossierSection } from './settlement.js';
 import { partnerGlobe, routeMap } from './motion.js';
 
 type Errors = Record<string, string> | undefined;
@@ -247,13 +248,15 @@ export function deskPage(actor: Actor, cases: any[], operatorData?: { pending: A
     ${cases.length ? html`<div class="cards">${cases.map((c) => c.scope === 'case' ? html`<a class="card" href="/cases/${c.id}" style="text-decoration:none;color:inherit">
         <p class="eyebrow">${c.id} · ${c.roleLabel}</p><h3>${c.title}</h3>
         <p><span class="pill pending">${c.status}</span></p>
-        <p class="small"><strong>Responsible:</strong> ${c.responsible}<br><strong>Next action:</strong> ${c.nextAction}${c.replyDeadline ? html`<br><strong>Replies due:</strong> ${fmtDate(c.replyDeadline)}` : ''}</p>
+        <p class="small"><strong>Responsible:</strong> ${c.responsible}<br><strong>Next action:</strong> ${c.nextAction}${c.actionForMe ? html` <span class="pill pending">Your turn</span>` : ''}${c.replyDeadline ? html`<br><strong>Replies due:</strong> ${fmtDate(c.replyDeadline)}` : ''}
+        ${c.balance !== null && c.balance !== undefined ? html`<br><strong>Open balance:</strong> ${c.currency} ${fmtNumber(c.balance)}` : ''}</p>
+        ${c.openExceptions?.length ? html`<p class="note copper small">${c.openExceptions.map((e: any) => html`${e.kind === 'delivery' ? 'Delivery discrepancy' : 'Payment shortfall'} open · reviewer ${e.reviewer ?? 'not assigned'}<br>`)}</p>` : ''}
         <span style="color:var(--link);font-weight:600">Open case →</span></a>`
       : html`<a class="card" href="/cases/${c.id}" style="text-decoration:none;color:inherit"><p class="eyebrow">${c.id} · ${c.roleLabel}</p><h3>${c.title}</h3>
         <p class="small">Introduction and acknowledgement only. No prices, files or settlement.</p><span style="color:var(--link);font-weight:600">Open introduction →</span></a>`)}</div>`
       : anyActive ? html`<p class="muted">No cases are assigned to you yet.</p>` : ''}
   </section>
-  <p class="small muted section">Later milestones add the cargo dossier (contract signatures, delivery, invoice and payment matching) and JARVIS.</p>`;
+  <p class="small muted section">The next milestone adds JARVIS (email intake, drafts and safe retries).</p>`;
 }
 
 export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw {
@@ -287,8 +290,6 @@ export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw
         <h3 style="margin-top:4px">${view.nextAction.title}</h3>
         <p>${view.nextAction.detail}</p>
         ${view.nextAction.button && view.nextAction.href ? html`<a class="btn gold" href="${view.nextAction.href}">${view.nextAction.button}</a>` : ''}
-        ${view.nextAction.button && view.nextAction.milestone ? html`<button class="btn gold" type="button" disabled aria-describedby="m3-note">${view.nextAction.button}</button>
-        <p id="m3-note" class="small" style="color:var(--desk-soft);margin-top:8px">Contract signatures belong to milestone 3 and are not built yet.</p>` : ''}
       </div>
       <div class="box">
         <h3>Cargo record</h3>
@@ -317,6 +318,7 @@ export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw
       ${view.history.map((h: any) => html`<li><time>${fmtDateTime(h.at)} · ${h.actor_label}</time>${h.details?.message ?? h.action}${h.new_status ? html` <span class="small" style="color:var(--desk-soft)">→ ${h.new_status}</span>` : ''}</li>`)}
     </ol></div></div>` : ''}
   </section>
+  ${actor ? dossierSection(view, actor, extras) : ''}
   ${actor ? quotingSection(view, actor, extras) : ''}
   <p class="small muted section"><span class="sim">Fictional</span> All people, companies, prices and dates in ${view.id} are fictional. Nothing here is a real price, signature or payment.</p>`;
 }

@@ -3,7 +3,23 @@
 Milestone 1: company applications, operator approval or rejection, resubmission, named partner invitations,
 sign-in and role-based access for case `DGT-2027-027`.
 Milestone 2: private requests for quotation (RFQs), supplier invitations, private offers with unchanged revisions,
-correction requests and the selection of one revision. Everything is fictional. Nothing is deployed, sent or paid.
+correction requests and the selection of one revision.
+Milestone 3: the cargo dossier: contract v1 drafted from the selected revision, buyer and seller signatures on the same
+version (simulated, not legally binding), discharge evidence, delivery confirmation, the cargo invoice, bank receipt
+matching (no money moves), exceptions for a wrong quantity or a short payment, and closure by the operator.
+Everything is fictional. Nothing is deployed, sent or paid.
+
+## Already ran milestone 2? Get milestone 3 (3 commands)
+
+Stop the app (Ctrl+C) if it is running, then in PowerShell, in the repo folder:
+
+```powershell
+git fetch origin; git checkout main; git pull
+cd app; npm install; npm run db:reset; npm start
+```
+
+`npm run db:reset` starts the demo again at "Offer under review", so you can walk all nine steps (section 5c).
+Without it, your existing data is kept: the new tables are added, and a case you already awarded gets its draft contract.
 
 ## Already ran milestone 1? Get milestone 2 (3 commands)
 
@@ -106,6 +122,32 @@ Every account uses the test password **`Test-Only-2027!`** (from `.env`, `SEED_P
    invite a company's person from the case page.
 
 To repeat the demo, reset the data (section 7).
+
+## 5c. Try milestone 3: contract, delivery, invoice, payment and closure (about 10 minutes)
+
+Start from a fresh demo (`npm run db:reset`, then `npm start`) and do steps 1 to 4 of section 5b (correction, v2, select v2).
+Open case **DGT-2027-027** each time; the **Cargo dossier** below the case history shows the nine steps.
+
+| Step | Sign in as | What to do | New status |
+|---|---|---|---|
+| 4 | Mara | Next action **Record buyer signature**: type `Mara Vale`, tick the box, click **Record buyer signature** | Buyer signature recorded |
+| 5 | Leon | Type `Leon Hart`, tick the box, **Record seller signature** (same contract v1) | Contract signed |
+| 5½ | Leon | **Record discharge**: keep 25000 t and 12 March 2027, choose `app\samples\DGT-2027-027-discharge-record-FICTIONAL.pdf` | (no change; Mara is now responsible) |
+| 6 | Mara | **Confirm 25,000 t received** | Delivery confirmed |
+| 7 | Omar | **Issue cargo invoice** (dates are proposed): 25,000 t × USD 710 = USD 17,750,000 | Invoice issued |
+| 8 | Omar | **Confirm matched payment**: bank reference `NQ-BANK-2027-0409-001`, value date 2027-04-09, amount 17750000, file `app\samples\DGT-2027-027-bank-statement-full-FICTIONAL.pdf` | Payment confirmed (balance USD 0) |
+| 9 | Iris | All six closure checks are ticked: **Close cargo case** | Closed |
+
+Try the exceptions too (reset first):
+- **Short payment:** at step 8 enter `NQ-BANK-2027-0409-002` and amount 10000000 (file `...-bank-statement-part-FICTIONAL.pdf`).
+  The balance shows USD 7,750,000, a payment shortfall exception is open with Iris, and Iris cannot close.
+  Enter the same bank reference again: it is refused and the balance does not change. Then record `NQ-BANK-2027-0416-003`
+  for 7750000 (file `...-bank-statement-rest-FICTIONAL.pdf`): the balance is 0 and Iris can close.
+- **Wrong quantity:** at step 5½ enter 24500 t. Mara cannot confirm; she clicks **Report a discrepancy**. Iris is
+  responsible, resolves it with the agreed quantity, and Mara then confirms 24,500 t (invoice USD 17,395,000).
+- **Privacy:** Ines (the rival supplier) sees only "Not selected", never the contract, delivery, invoice or payment.
+
+Signatures are simulated and not legally binding; receipts are evidence only (no money moves through DGT).
 
 ## 6. Run the tests
 

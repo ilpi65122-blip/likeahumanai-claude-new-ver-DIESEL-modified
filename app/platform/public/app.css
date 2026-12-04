@@ -186,3 +186,33 @@ input[type=date], input[type=file] { font: inherit; padding: 8px 10px; border: 1
 /* Grid children and fieldsets must be allowed to shrink on a phone (fieldsets default to min-width: min-content). */
 .grid2 > *, fieldset { min-width: 0; }
 input[type=date], input[type=file] { width: 100%; box-sizing: border-box; }
+
+/* Milestone 3: cargo dossier (workflow step line, figures, exceptions, closure checks). */
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.dossier > h2 { margin-bottom: 10px; }
+.workflow { list-style: none; padding: 0; margin: 0 0 18px; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; counter-reset: none; }
+.workflow li { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 8px 10px; font-size: 13px; line-height: 1.3; min-width: 0; }
+.workflow li .n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); font-weight: 700; font-size: 12px; margin-bottom: 4px; }
+.workflow li .t { display: block; overflow-wrap: anywhere; }
+.workflow li .b { display: block; color: var(--copper); font-size: 12px; margin-top: 4px; }
+.workflow li.done { background: var(--note-bg); border-color: var(--note-line); }
+.workflow li.done .n { background: var(--teal); color: #fff; border-color: var(--teal); }
+.workflow li.current { background: var(--navy); color: var(--desk-text); border-color: var(--navy); box-shadow: 0 0 0 3px var(--gold); }
+.workflow li.current .n { background: var(--gold); color: var(--navy); border-color: var(--gold); }
+.workflow li.blocked { border-color: var(--copper); background: var(--copper-bg); }
+.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 12px 0 16px; }
+.figures > div { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; background: #fff; min-width: 0; }
+.figures .k { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--soft); }
+.figures .v { display: block; font-family: Georgia, serif; font-size: 22px; overflow-wrap: anywhere; }
+.figures > div.warn { border-color: var(--copper); background: var(--copper-bg); }
+.exceptions { list-style: none; padding: 0; margin: 0; }
+.exceptions > li { border-left: 4px solid var(--note-line); padding: 8px 12px; margin: 0 0 12px; background: #fff; border-radius: 0 8px 8px 0; }
+.exceptions > li.open { border-left-color: var(--copper); background: var(--copper-bg); }
+.checklist { list-style: none; padding: 0; margin: 0 0 12px; }
+.checklist li { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.checklist li.ok span[aria-hidden] { color: var(--teal); font-weight: 700; }
+.checklist li.fail span[aria-hidden] { color: var(--copper); font-weight: 700; }
+@media (max-width: 760px) {
+  .workflow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .figures { grid-template-columns: 1fr; }
+}

@@ -5,6 +5,7 @@ import { openDatabase } from './open.js';
 import { isSeeded, seed, seedMilestone2 } from './seed.js';
 import { buildServer } from './server.js';
 import { accountsTable } from './accounts.js';
+import { upgradeAwardedCases } from './services/settlement.js';
 
 loadEnvFile();
 const config = readConfig();
@@ -16,6 +17,9 @@ if (!(await isSeeded(db))) {
 } else if (await db.tx((q) => seedMilestone2(q))) {
   console.log('Added the milestone 2 sample records (RFQ and offers on DGT-2027-027).');
 }
+// Milestone 3: a case awarded in milestone 2 gets its draft contract and the new next action.
+const upgraded = await upgradeAwardedCases(db);
+if (upgraded) console.log(`Drafted the contract for ${upgraded} awarded case(s) (milestone 3).`);
 const app = await buildServer({ db, config });
 await app.listen({ port: config.port, host: config.host });
 const url = `http://localhost:${config.port}`;
