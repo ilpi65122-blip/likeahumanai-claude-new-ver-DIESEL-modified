@@ -39,6 +39,7 @@ export function page(body: Raw, o: PageOpts): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${o.title} | Diesel Global Trading 2027</title>
 <link rel="stylesheet" href="/static/app.css">
+<link rel="stylesheet" href="/static/motion.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>

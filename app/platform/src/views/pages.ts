@@ -5,6 +5,7 @@ import type { MemberRow, OrganizationRow } from '../services/organizations.js';
 import { esc, fmtDate, fmtDateTime, fmtNumber, html, raw, type Raw } from './html.js';
 import { pill } from './layout.js';
 import { quotingSection, type CaseExtras } from './rfq.js';
+import { partnerGlobe, routeMap } from './motion.js';
 
 type Errors = Record<string, string> | undefined;
 const err = (errors: Errors, key: string) => (errors?.[key] ? html`<span class="error" id="${key}-error">${errors[key]}</span>` : '');
@@ -41,12 +42,13 @@ export function landing(): Raw {
   </section>
   <section class="section" aria-labelledby="how">
     <h2 id="how">How access works</h2>
-    <ol class="steps">
+    <div class="access-split"><ol class="steps">
       <li><h3>Request access</h3><p>Your company applies with its company, contact, country and commercial role.</p></li>
       <li><h3>Operator review</h3><p>A DGT operator approves the company, or returns the application with a reason you can correct.</p></li>
       <li><h3>Named invitation</h3><p>Each person receives their own invitation and signs in to the private workspace.</p></li>
       <li><h3>Only your records</h3><p>Every person sees only the companies, cases and actions their membership and case role permit.</p></li>
     </ol>
+    ${partnerGlobe()}</div>
   </section>
   <section class="section cards" aria-label="Commercial model">
     <div class="card"><p class="eyebrow">Company role · proposed</p><h3>Network operator</h3><p>DGT admits companies, operates the marketplace and maintains the transaction record.</p></div>
@@ -310,6 +312,7 @@ export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw
         ${view.permissions.includes('case.export') ? html`<p style="margin-top:12px"><a href="/cases/${view.id}/export.csv">Export case summary (CSV)</a></p>` : ''}
       </div>
     </div>
+    ${t ? html`<div style="padding:0 22px 22px">${routeMap(t)}</div>` : ''}
     ${view.history.length ? html`<div style="padding:0 22px 22px"><div class="box"><h3>Case history</h3><ol class="history">
       ${view.history.map((h: any) => html`<li><time>${fmtDateTime(h.at)} · ${h.actor_label}</time>${h.details?.message ?? h.action}${h.new_status ? html` <span class="small" style="color:var(--desk-soft)">→ ${h.new_status}</span>` : ''}</li>`)}
     </ol></div></div>` : ''}

@@ -2,6 +2,7 @@
 // correction requests and selection. Plain HTML forms, no JavaScript.
 import type { Actor } from '../authz.js';
 import { fmtDate, fmtDateTime, fmtNumber, html, raw, type Raw } from './html.js';
+import { offerTeardown, revisionWipe } from './motion.js';
 
 type Errors = Record<string, string> | undefined;
 const err = (errors: Errors, key: string) => (errors?.[key] ? html`<span class="error" id="${key}-error">${errors[key]}</span>` : '');
@@ -105,6 +106,8 @@ export function offerHistory(view: any, actor: Actor, o: any, x: CaseExtras, isB
     <p class="eyebrow">${o.company} · <span class="pill ${statusClass(o.status)}">${o.statusLabel}</span></p>
     <h3 id="offer-${o.id}"><a href="/cases/${caseId}/offers/${o.id}">${o.company} offer</a></h3>
     ${o.status === 'withdrawn' && o.statusReason ? html`<p class="small">Withdrawn: ${o.statusReason}</p>` : ''}
+    ${isBuyer && current ? offerTeardown(o.company, current, view.rfq.quantity) : ''}
+    ${o.revisions.length > 1 ? html`<div class="section">${revisionWipe(o.company, o.revisions[o.revisions.length - 2], current)}</div>` : ''}
     <ol class="revisions">
       ${o.revisions.map((r: any) => html`<li>
         <div class="rev-head"><strong>${r.label}</strong> · ${money(r)} · ${r.deliveryBasis} · freight ${r.freight} · valid until ${fmtDate(r.validUntil)}
@@ -147,6 +150,7 @@ function ownOffer(view: any, actor: Actor, x: CaseExtras) {
     ${o ? html`<article class="card offer"><p class="eyebrow">Status · <span class="pill ${statusClass(o.status)}">${o.statusLabel}</span></p>
       ${o.status === 'correction_requested' ? html`<div class="note copper"><strong>The buyer asked for a correction on ${last.label}:</strong> ${last.correction?.reason}</div>` : ''}
       ${o.status === 'not_selected' ? html`<p>The buyer selected another offer. Your revisions stay here for your records.</p>` : ''}
+      ${o.revisions.length > 1 ? html`<div style="margin-bottom:14px">${revisionWipe('Your offer', o.revisions[o.revisions.length - 2], last)}</div>` : ''}
       ${o.status === 'selected' ? html`<p>The buyer selected your ${view.award?.label ?? last.label}. Contract signatures follow in milestone 3.</p>` : ''}
       <ol class="revisions">${o.revisions.map((r: any) => html`<li>
         <div class="rev-head"><strong>${r.label}</strong> · ${money(r)} · ${r.deliveryBasis} · freight ${r.freight} · valid until ${fmtDate(r.validUntil)}
