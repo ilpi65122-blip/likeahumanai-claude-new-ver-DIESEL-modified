@@ -279,7 +279,7 @@ export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw
     ${t ? html`<div class="metrics" aria-label="Key figures">
       <div><div class="k">Ordered quantity</div><div class="value">${fmtNumber(t.quantity)} t</div></div>
       <div><div class="k">${view.role === 'supplier' || view.role === 'seller_finance' ? 'Your price' : view.award ? 'Awarded price' : 'Latest offer price'}</div><div class="value">${t.quotedPrice ? `$${fmtNumber(t.quotedPrice)}/t` : '—'}</div></div>
-      <div><div class="k">Ordered value</div><div class="value">${t.quotedPrice ? `$${fmtNumber(Number(t.quantity) * Number(t.quotedPrice))}` : '—'}</div></div>
+      <div><div class="k">${view.role === 'supplier' || view.role === 'seller_finance' ? 'Value at your price' : 'Ordered value'}</div><div class="value">${t.quotedPrice ? `$${fmtNumber(Number(t.quantity) * Number(t.quotedPrice))}` : '—'}</div></div>
       <div><div class="k">${view.award ? 'Selected revision' : 'Offer revision'}</div><div class="value">${t.offerRevision ?? '—'}</div></div>
     </div>` : ''}
     <div class="desk-body">
