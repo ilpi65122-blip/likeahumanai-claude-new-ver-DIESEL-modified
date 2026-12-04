@@ -9,6 +9,8 @@ export interface PageOpts {
   flash?: { kind: 'ok' | 'bad'; text: string } | null;
   devPreview?: boolean;
   hero?: Raw;
+  /** Full-width workspace (JARVIS). */
+  wide?: boolean;
 }
 
 function nav(actor: Actor | null | undefined, current: string | undefined, devPreview: boolean) {
@@ -45,6 +47,7 @@ export function page(body: Raw, o: PageOpts): string {
 <link rel="stylesheet" href="/static/theme.css">
 <link rel="stylesheet" href="/static/cinema.css">
 <link rel="stylesheet" href="/static/night.css">
+<link rel="stylesheet" href="/static/jarvis.css">
 <script src="/static/spotlight.js" defer></script>
 </head>
 <body>
@@ -54,7 +57,7 @@ export function page(body: Raw, o: PageOpts): string {
   ${nav(o.actor, o.current, devPreview)}
 </div></header>
 ${o.hero ?? ''}
-<main id="main"><div class="wrap">
+<main id="main"><div class="wrap${o.wide ? ' wide' : ''}">
 ${o.flash ? html`<div class="flash ${o.flash.kind}" role="status">${o.flash.text}</div>` : ''}
 ${body}
 </div></main>
