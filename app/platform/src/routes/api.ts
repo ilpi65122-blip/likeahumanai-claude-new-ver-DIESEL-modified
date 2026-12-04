@@ -9,6 +9,7 @@ import * as invs from '../services/invitations.js';
 import * as orgs from '../services/organizations.js';
 import * as cases from '../services/cases.js';
 import * as rfq from '../services/rfq.js';
+import * as stl from '../services/settlement.js';
 import { todayOf } from '../config.js';
 import { listAudit, listOutbox } from '../services/audit.js';
 import { notFound } from '../security.js';
@@ -114,6 +115,19 @@ export async function apiRoutes(api: FastifyInstance, { db, config }: AppContext
   api.post<OfferP>('/cases/:id/offers/:offerId/correction', async (req) => rfq.requestCorrection(db, req.actor, req.params.id, req.params.offerId, req.body));
   api.post<OfferP>('/cases/:id/offers/:offerId/withdraw', async (req) => rfq.withdrawOffer(db, req.actor, req.params.id, req.params.offerId, req.body));
   api.post<CaseP>('/cases/:id/award', async (req) => rfq.selectRevision(db, req.actor, req.params.id, req.body, todayOf(config)));
+
+  /* Milestone 3: contract, delivery, invoice, payment matching and closure */
+  type ExcP = { Params: { id: string; excId: string } };
+  api.get<CaseP>('/cases/:id/dossier', async (req) => stl.getDossier(db, req.actor, req.params.id));
+  api.post<CaseP>('/cases/:id/contract/versions', async (req, reply) => reply.code(201).send(await stl.replaceContract(db, req.actor, req.params.id, req.body)));
+  api.post<CaseP>('/cases/:id/contract/signatures', async (req, reply) => reply.code(201).send(await stl.signContract(db, req.actor, req.params.id, req.body)));
+  api.post<CaseP>('/cases/:id/discharges', big, async (req, reply) => reply.code(201).send(await stl.recordDischarge(db, req.actor, req.params.id, req.body)));
+  api.post<CaseP>('/cases/:id/delivery/discrepancy', async (req, reply) => reply.code(201).send(await stl.reportDiscrepancy(db, req.actor, req.params.id, req.body)));
+  api.post<CaseP>('/cases/:id/delivery/acceptance', async (req, reply) => reply.code(201).send(await stl.acceptDelivery(db, req.actor, req.params.id, req.body)));
+  api.post<ExcP>('/cases/:id/exceptions/:excId/resolve', async (req) => stl.resolveException(db, req.actor, req.params.id, req.params.excId, req.body));
+  api.post<CaseP>('/cases/:id/invoice', async (req, reply) => reply.code(201).send(await stl.issueInvoice(db, req.actor, req.params.id, req.body)));
+  api.post<CaseP>('/cases/:id/receipts', big, async (req, reply) => reply.code(201).send(await stl.recordReceipt(db, req.actor, req.params.id, req.body)));
+  api.post<CaseP>('/cases/:id/close', async (req) => stl.closeCase(db, req.actor, req.params.id, req.body));
 
   /* Local message preview (development only, this computer only). */
   api.get('/dev/outbox', async (req) => {

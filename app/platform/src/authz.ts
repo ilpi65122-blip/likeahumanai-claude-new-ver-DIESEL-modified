@@ -9,17 +9,25 @@ export type CaseRole = 'buyer' | 'supplier' | 'seller_finance' | 'broker' | 'ope
 const VIEW = ['case.view', 'case.terms.view', 'case.history.view', 'case.documents.download', 'case.export', 'introduction.view'];
 export const CASE_ROLE_PERMISSIONS: Record<Exclude<CaseRole, 'operator'>, string[]> = {
   // Milestone 2: the buyer invites suppliers, returns offers for correction and selects one revision.
-  buyer: [...VIEW, 'offer.view', 'rfq.invite', 'offer.request_correction', 'offer.select'],
+  // Milestone 3: signs for the buyer, may replace the unsigned draft contract, accepts the delivered quantity.
+  buyer: [...VIEW, 'offer.view', 'rfq.invite', 'offer.request_correction', 'offer.select',
+    'contract.view', 'contract.sign', 'contract.replace', 'delivery.view', 'delivery.accept', 'invoice.view', 'payment.view'],
   // The supplier submits and revises (or withdraws) its own company's offer only.
-  supplier: [...VIEW, 'offer.view', 'offer.submit', 'offer.withdraw'],
+  // Milestone 3: countersigns for the seller and records discharge evidence (winning company only).
+  supplier: [...VIEW, 'offer.view', 'offer.submit', 'offer.withdraw',
+    'contract.view', 'contract.sign', 'delivery.view', 'delivery.record', 'invoice.view', 'payment.view'],
   // Seller finance sees its own company's offer, but does not submit or select (milestone 3: invoicing).
-  seller_finance: [...VIEW, 'offer.view'],
+  // Milestone 3: issues the cargo invoice and records bank receipt evidence (winning company only).
+  seller_finance: [...VIEW, 'offer.view',
+    'contract.view', 'delivery.view', 'invoice.view', 'invoice.issue', 'payment.view', 'payment.record'],
   // Introduction-only broker: no quote, contract, invoice, payment or attachment access.
   broker: ['introduction.view'],
 };
 
 /** The operator views everything on a case but takes no buyer or supplier decision. */
-export const ALL_CASE_PERMISSIONS = [...VIEW, 'offer.view'];
+export const ALL_CASE_PERMISSIONS = [...VIEW, 'offer.view', 'contract.view', 'delivery.view', 'invoice.view', 'payment.view',
+  // Milestone 3: the operator resolves assigned exceptions and closes the settled case. No signature, delivery or payment decision.
+  'exception.resolve', 'case.close'];
 
 /** Company-level permissions of a membership. */
 export const MEMBERSHIP_PERMISSIONS = ['company.view', 'company.edit', 'company.members.view', 'rfq.create'] as const;

@@ -5,6 +5,7 @@ import type { MemberRow, OrganizationRow } from '../services/organizations.js';
 import { esc, fmtDate, fmtDateTime, fmtNumber, html, raw, type Raw } from './html.js';
 import { pill } from './layout.js';
 import { quotingSection, type CaseExtras } from './rfq.js';
+import { dossierSection } from './settlement.js';
 import { offerTeardown, partnerGlobe, revisionWipe, routeMap } from './motion.js';
 import { caseRail, initials } from './chrome.js';
 
@@ -284,13 +285,15 @@ export function deskPage(actor: Actor, cases: any[], operatorData?: { pending: A
         <p class="eyebrow">${c.id} · ${c.roleLabel}</p><h3>${c.title}</h3>
         <p><span class="pill pending">${c.status}</span></p>
         <div class="mini-rail" aria-hidden="true">${caseRail(c.status)}</div>
-        <p class="small"><strong>Responsible:</strong> ${c.responsible}<br><strong>Next action:</strong> ${c.nextAction}${c.replyDeadline ? html`<br><strong>Replies due:</strong> ${fmtDate(c.replyDeadline)}` : ''}</p>
+        <p class="small"><strong>Responsible:</strong> ${c.responsible}<br><strong>Next action:</strong> ${c.nextAction}${c.actionForMe ? html` <span class="pill pending">Your turn</span>` : ''}${c.replyDeadline ? html`<br><strong>Replies due:</strong> ${fmtDate(c.replyDeadline)}` : ''}
+        ${c.balance !== null && c.balance !== undefined ? html`<br><strong>Open balance:</strong> ${c.currency} ${fmtNumber(c.balance)}` : ''}</p>
+        ${c.openExceptions?.length ? html`<p class="note copper small">${c.openExceptions.map((e: any) => html`${e.kind === 'delivery' ? 'Delivery discrepancy' : 'Payment shortfall'} open · reviewer ${e.reviewer ?? 'not assigned'}<br>`)}</p>` : ''}
         <span style="color:var(--link);font-weight:600">Open case →</span></a>`
       : html`<a class="card" href="/cases/${c.id}" style="text-decoration:none;color:inherit"><p class="eyebrow">${c.id} · ${c.roleLabel}</p><h3>${c.title}</h3>
         <p class="small">Introduction and acknowledgement only. No prices, files or settlement.</p><span style="color:var(--link);font-weight:600">Open introduction →</span></a>`)}</div>`
       : anyActive ? html`<p class="muted">No cases are assigned to you yet.</p>` : ''}
   </section>
-  <p class="small muted section">Later milestones add the cargo dossier (contract signatures, delivery, invoice and payment matching) and JARVIS.</p>`;
+  <p class="small muted section">The next milestone adds JARVIS (email intake, drafts and safe retries).</p>`;
 }
 
 export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw {
@@ -319,16 +322,14 @@ export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw
         <div class="next-lbl">Responsible now · ${view.responsible}</div>
         <h2 class="next-title">${view.nextAction.title}</h2>
         <p>${view.nextAction.detail}</p>
-        ${view.nextAction.button && view.nextAction.milestone ? html`<p id="m3-note" class="small muted">Contract signatures belong to milestone 3 and are not built yet.</p>` : ''}
       </div></div>
       ${view.nextAction.button && view.nextAction.href ? html`<a class="btn copper" href="${view.nextAction.href}">${view.nextAction.button}</a>` : ''}
-      ${view.nextAction.button && view.nextAction.milestone ? html`<button class="btn copper" type="button" disabled aria-describedby="m3-note">${view.nextAction.button}</button>` : ''}
     </div>
   </section>
   ${t ? html`<div class="figs" aria-label="Key figures">
-    <div class="fig"><div class="k">Cargo quantity</div><div class="v">${fmtNumber(t.quantity)} t</div></div>
+    <div class="fig"><div class="k">Ordered quantity</div><div class="v">${fmtNumber(t.quantity)} t</div></div>
     <div class="fig"><div class="k">${priceLabel}</div><div class="v">${t.quotedPrice ? `$${fmtNumber(t.quotedPrice)}/t` : '—'}</div></div>
-    <div class="fig"><div class="k">Cargo value</div><div class="v">${t.quotedPrice ? `$${fmtNumber(Number(t.quantity) * Number(t.quotedPrice))}` : '—'}</div></div>
+    <div class="fig"><div class="k">${view.role === 'supplier' || view.role === 'seller_finance' ? 'Value at your price' : 'Ordered value'}</div><div class="v">${t.quotedPrice ? `$${fmtNumber(Number(t.quantity) * Number(t.quotedPrice))}` : '—'}</div></div>
     <div class="fig"><div class="k">${view.award ? 'Selected revision' : 'Offer revision'}</div><div class="v">${t.offerRevision ?? '—'}</div></div>
   </div>` : ''}
   <div class="cols">
@@ -358,6 +359,7 @@ export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw
   ${view.history.length ? html`<div class="card section"><h3>Case history</h3><ol class="timeline">
     ${view.history.map((h: any) => html`<li><time>${fmtDateTime(h.at)} · ${h.actor_label}</time>${h.details?.message ?? h.action}${h.new_status ? html` <span class="to">${h.new_status}</span>` : ''}</li>`)}
   </ol></div>` : ''}
+  ${actor ? dossierSection(view, actor, extras) : ''}
   ${actor ? quotingSection(view, actor, extras) : ''}
   <p class="small muted section"><span class="sim">Fictional</span> All people, companies, prices and dates in ${view.id} are fictional. Nothing here is a real price, signature or payment.</p>`;
 }

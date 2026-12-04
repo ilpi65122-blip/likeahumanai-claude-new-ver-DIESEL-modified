@@ -1,7 +1,7 @@
 {
   "name": "dgt-2027-app",
   "version": "1.0.0",
-  "description": "Diesel Global Trading 2027 - platform (VPS 1). Milestones 1-2: company admission, partner sign-in, private RFQs, offers, corrections and award.",
+  "description": "Diesel Global Trading 2027 - platform (VPS 1). Milestones 1-3: company admission, partner sign-in, private RFQs, offers, corrections and award, contract, delivery, invoice and payment matching.",
   "scripts": {
     "start": "tsx platform/src/main.ts",
     "dev": "tsx watch platform/src/main.ts",

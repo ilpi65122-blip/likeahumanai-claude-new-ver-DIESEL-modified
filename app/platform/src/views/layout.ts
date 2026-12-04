@@ -58,7 +58,7 @@ ${o.flash ? html`<div class="flash ${o.flash.kind}" role="status">${o.flash.text
 ${body}
 </div></main>
 <footer class="site"><div class="wrap">
-  Diesel Global Trading 2027 · Milestone 2 pilot build · all people, companies, prices and dates are fictional.
+  Diesel Global Trading 2027 · Milestone 3 pilot build · all people, companies, prices and dates are fictional.
   Live messaging, payments and deployment are switched off: messages appear only in the local preview.
 </div></footer>
 </body>

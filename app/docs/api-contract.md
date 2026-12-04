@@ -1,4 +1,4 @@
-# API contract — milestones 1 and 2 (admission and sign-in; RFQs, offers, corrections and award)
+# API contract — milestones 1 to 3 (admission and sign-in; RFQs, offers, corrections and award; contract, delivery, invoice and payment matching)
 
 Platform server (VPS 1). JSON over HTTP. All data is fictional (case `DGT-2027-027`).
 Business rules: `Diesel-Global-Trading-2027/CLAUDE.md`. Job: `instruction.md`.
@@ -229,3 +229,100 @@ supplier, no price or winner named). All `preview_only`.
 `/rfqs/new` (form), `POST /rfqs`; the case page `/cases/:id` adds the RFQ box, the invitation form, the offer comparison
 (buyer, operator) or "Your company's offer" (supplier side) with the offer form (multipart) and withdraw form;
 `/cases/:id/offers/:offerId`. Page forms post to the same paths without `/api` and redirect back to the case.
+
+## Milestone 3: contract, delivery, invoice, payment matching and closure
+
+Rules: `Diesel-Global-Trading-2027/CLAUDE.md`, "Workflow and dashboard behavior" steps 4–9, "Relational model", "MVP build order" step 3.
+Decisions the sources leave open: `instruction.md`, "Rules decided for this milestone".
+
+### Who may do what (new case permissions)
+
+| Case role | Adds |
+|---|---|
+| buyer | `contract.view`, `contract.sign` (buyer side), `contract.replace`, `delivery.view`, `delivery.accept` (accept or report a discrepancy), `invoice.view`, `payment.view` |
+| supplier | `contract.view`, `contract.sign` (seller side), `delivery.view`, `delivery.record`, `invoice.view`, `payment.view` |
+| seller_finance | `contract.view`, `delivery.view`, `invoice.view`, `invoice.issue`, `payment.view`, `payment.record` |
+| operator | the view permissions above plus `exception.resolve` and `case.close`; no signature, delivery or payment decision |
+| broker | unchanged: introduction only |
+
+The **dossier** (contract, signatures, discharges, exceptions, invoice, receipts, balance, closure checks) is visible only to the buyer,
+the operator and the **winning** company's supplier and seller finance. A supplier-side user of a company that did not win gets
+`dossier: null` in `GET /cases/:id`, `403` on `GET /cases/:id/dossier` and on every milestone 3 write, `403` on every dossier document,
+and no milestone 3 history entries (each is tagged with the winning company). The broker, revoked and unrelated users get `403` as before.
+
+### Records
+
+- `contracts` (one per case, opened by the award) with immutable `contract_versions` drafted from the selected revision
+  (terms, quantity, price, currency, payment terms, `total_amount` = quantity × price, generated PDF). The buyer may add a new version
+  (only the additional clauses change) before the first signature; after that the database refuses a new version.
+- `contract_signatures`: one `buyer` and one `seller` row per contract, each with signer, company, typed name, evidence text, time and
+  contract version. A database trigger refuses a signature on a version other than the current one, or on a different version than
+  the other signature. **Simulated signatures, not legally binding** (`simulated: true`).
+- `discharges` (vessel, location, date, quantity in t, evidence PDF), kept apart from the ordered quantity (contract) and the accepted
+  quantity (`delivery_acceptances`, one per case).
+- `case_exceptions`: `delivery` (reported by the buyer) or `payment_shortfall` (opened by a short receipt), each with a reviewer (the
+  DGT operator). At most one open exception per kind per case (unique index).
+- `invoices`: one `cargo` invoice per case, seller → buyer; amount = accepted quantity × contract price, computed in SQL `numeric`.
+- `receipts`: bank reference, value date, payer, amount, currency, statement PDF; **unique per receiving company and bank reference**.
+  `payment_allocations`: one per receipt (unique), never more than the open balance, same currency (trigger).
+- Contract versions, signatures, discharges, acceptances, invoices, receipts and allocations are **immutable** (trigger refuses
+  `UPDATE` and `DELETE`). Amounts are decimals with explicit currency; quantities in metric tonnes (`t`).
+
+### Routes
+
+All writes need the CSRF token and take an optional `expected_version` (the case version); a different version → `409`, nothing
+changes. After the case is **Closed** every write → `409`.
+
+| Method and path | Permission (role) | Body | Answer |
+|---|---|---|---|
+| `GET /cases/:id/dossier` | `contract.view` + dossier visibility | — | `{caseId, role, dossier}`; no award yet → `404`; not a party of the selected offer → `403` |
+| `POST /cases/:id/contract/versions` | `contract.replace` (buyer) | `reason` (10–1000), `additional_clauses?` (≤ 2000) | `201 {contractVersion, caseStatus, caseVersion}`. After a signature → `409`. |
+| `POST /cases/:id/contract/signatures` | `contract.sign` (buyer, then winning supplier) | `typed_name` (= the signer's full name, any case), `confirm: true`, `contract_version?` | `201 {side, contractVersion, caseStatus, caseVersion, simulated:true}`. Wrong order or already signed → `409`; other than the current version → `409`; wrong name / no confirmation → `422`; seller finance, operator, broker → `403`. |
+| `POST /cases/:id/discharges` | `delivery.record` (winning supplier) | `vessel`, `location?` (default the destination), `discharge_date` (`YYYY-MM-DD`), `quantity_t` (> 0, ≤ 3 decimals), `evidence_file` (PDF, ≤ 5 MB; JSON `{filename, content_base64}` or multipart) | `201 {dischargeId, dischargedTotal, caseStatus, caseVersion}`. Only at "Contract signed" before acceptance, else `409`. No status change. |
+| `POST /cases/:id/delivery/discrepancy` | `delivery.accept` (buyer) | `reason` (10–1000) | `201 {exceptionId, kind:"delivery", reviewer, caseStatus, caseVersion}`. Needs a discharge record; one already open → `409`. Responsible becomes the operator. |
+| `POST /cases/:id/exceptions/:excId/resolve` | `exception.resolve` (operator) | `resolution` (10–1000), `agreed_quantity_t` (> 0, ≤ discharged total) | `{exceptionId, status:"resolved", agreedQuantity, caseVersion}`. A `payment_shortfall` → `409` (it resolves only at zero balance). |
+| `POST /cases/:id/delivery/acceptance` | `delivery.accept` (buyer) | `quantity_t?` (must equal the acceptable quantity if sent) | `201 {acceptedQuantity, caseStatus:"Delivery confirmed", caseVersion}`. Acceptable quantity: the contract quantity when the discharged total equals it, or the agreed quantity of the last resolved delivery exception. Otherwise, or with an open delivery exception, → `409` with the reason. |
+| `POST /cases/:id/invoice` | `invoice.issue` (winning seller finance) | `issue_date`, `due_date` (≥ issue date) | `201 {invoiceId, number:"INV-<case>-01", amount, currency, quantity, unitPrice, caseStatus:"Invoice issued", caseVersion}`. Only at "Delivery confirmed", once → else `409`. |
+| `POST /cases/:id/receipts` | `payment.record` (winning seller finance) | `bank_reference` (3–60), `value_date`, `payer_name`, `amount` (> 0, ≤ 2 decimals, commas allowed), `currency` (default USD), `statement_file` (PDF) | `201 {receiptId, allocated, balance, currency, caseStatus, exceptionId, caseVersion}`. Records the receipt and allocates it to the invoice. Same bank reference again (also at the same moment) → `409 {code:"duplicate_receipt"}`, balance unchanged. More than the open balance or another currency → `422`. Balance > 0 → a `payment_shortfall` exception opens (status stays "Invoice issued"); balance 0 → "Payment confirmed" and an open shortfall is resolved automatically. |
+| `POST /cases/:id/close` | `case.close` (operator) | — | `{caseStatus:"Closed", caseVersion, checks}`. Any check failing or not at "Payment confirmed" → `409 {code:"closure_blocked"}` with each failing check. |
+
+### Status, responsible person and next action
+
+| Status | Responsible | Next action (button, shown only to the person who may press it) |
+|---|---|---|
+| Offer selected | Buyer signatory · Mara Vale · Delta Fuels | Record the buyer's signature (**Record buyer signature**) |
+| Buyer signature recorded | Seller signatory · Leon Hart · North Quay | Countersign the agreed terms (**Record seller signature**) |
+| Contract signed, no discharge | Supplier · Leon Hart · North Quay | Record the discharge evidence (**Record discharge**) |
+| Contract signed, discharge recorded | Buyer · Mara Vale · Delta Fuels | Confirm receipt in Rotterdam (**Confirm 25,000 t received**, or **Report a discrepancy** when the quantities differ) |
+| Contract signed, delivery exception open | Platform operator · Iris Chen · DGT | Resolve the delivery exception (**Resolve exception**) |
+| Delivery confirmed | Seller finance · Omar Reed · North Quay | Issue the cargo invoice (**Issue cargo invoice**) |
+| Invoice issued | Seller finance · Omar Reed · North Quay | Reconcile the receipt / the remaining balance (**Confirm matched payment**) |
+| Payment confirmed | Platform operator · Iris Chen · DGT | Close the case (**Close cargo case**) |
+| Closed | Platform operator · Iris Chen · DGT | Cargo case closed (no button) |
+
+`terms.contract` and `terms.settlement` follow the prototype: "Awaiting signatures" → "Buyer signed · seller pending" → "Signed by buyer and
+seller"; "Awaiting delivery" → "25,000 t received · ready to invoice" → "$17,750,000 outstanding" → "Paid · $0 outstanding".
+Each change writes the case update, the audit entry (actor, time, reason, prior and new status, case version) and the outbox message in one transaction.
+
+### `dossier` in `GET /cases/:id`
+
+`{status, version, closedAt, steps[9]{step, status, state:"done"|"current"|"todo", blocked}, mandate, chosenRevision, contract{currentVersion,
+state, current, versions[], signatures[], sameVersion}, delivery{ordered, discharged, accepted, discharges[], acceptance, acceptableQuantity,
+acceptBlocked, discrepancy}, exceptions[], invoice, receipts[], allocated, balance, currency, closure[{key, label, ok, detail}], next, can{...}, defaults}`.
+`GET /cases` adds `balance`, `currency`, `openExceptions[]` and `actionForMe` per case (null / empty for a company that did not win).
+The CSV export adds contract, signature, quantity, discharge, exception, invoice, receipt, balance and mandate rows for the same people.
+
+### Messages (local preview only)
+
+`contract.replaced`, `contract.buyer_signed` (to the seller signatory), `contract.signed` (to the buyer), `delivery.discharge_recorded`
+(to the buyer), `exception.opened` and `exception.resolved`, `delivery.confirmed` (to seller finance), `invoice.issued` (to the buyer),
+`payment.receipt_matched` (to the buyer), `payment.confirmed` (to the operator), `case.closed` (to buyer, seller signatory, seller finance).
+All `preview_only`.
+
+### Pages
+
+The case page `/cases/:id` shows the cargo dossier for the same people: the nine-step line, contract with signature form, delivery with
+discharge form (multipart), acceptance and discrepancy forms, exceptions with the resolve form, invoice form, receipts and balance with the
+receipt form (multipart), closure checks with the close button. Page forms post to the same paths without `/api` and redirect back.
+Sample files: `app/samples/DGT-2027-027-discharge-record-FICTIONAL.pdf`, `...-bank-statement-full-FICTIONAL.pdf`,
+`...-bank-statement-part-FICTIONAL.pdf` (USD 10,000,000), `...-bank-statement-rest-FICTIONAL.pdf` (USD 7,750,000).
