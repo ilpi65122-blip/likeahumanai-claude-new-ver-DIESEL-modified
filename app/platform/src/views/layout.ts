@@ -1,5 +1,6 @@
 import { isActiveMembership, isOperator, type Actor } from '../authz.js';
 import { html, raw, type Raw } from './html.js';
+import { logoMark, personChip } from './chrome.js';
 
 export interface PageOpts {
   title: string;
@@ -25,7 +26,7 @@ function nav(actor: Actor | null | undefined, current: string | undefined, devPr
     ${op ? link('/admin/invitations', 'Invitations') : ''}
     ${op ? link('/admin/audit', 'Audit history') : ''}
     ${devPreview ? link('/dev/outbox', 'Message preview') : ''}
-    <span class="who">${actor.fullName}</span>
+    ${personChip(actor)}
     <form method="post" action="/signout"><input type="hidden" name="_csrf" value="${actor.csrfToken}"><button class="linkbtn" type="submit">Sign out</button></form>
   </nav>`;
 }
@@ -40,11 +41,12 @@ export function page(body: Raw, o: PageOpts): string {
 <title>${o.title} | Diesel Global Trading 2027</title>
 <link rel="stylesheet" href="/static/app.css">
 <link rel="stylesheet" href="/static/motion.css">
+<link rel="stylesheet" href="/static/theme.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header class="masthead"><div class="wrap">
-  <a class="brand" href="${o.actor ? '/desk' : '/'}">DGT / DIESEL GLOBAL TRADING<small>Partner edition · 2027 · pilot with fictional data</small></a>
+  <a class="brand" href="${o.actor ? '/desk' : '/'}">${logoMark()}<span>DIESEL GLOBAL TRADING<small>Partner edition · 2027 · pilot with fictional data</small></span></a>
   ${nav(o.actor, o.current, devPreview)}
 </div></header>
 ${o.hero ?? ''}

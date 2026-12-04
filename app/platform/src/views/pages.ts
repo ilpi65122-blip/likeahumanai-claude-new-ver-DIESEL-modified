@@ -6,6 +6,7 @@ import { esc, fmtDate, fmtDateTime, fmtNumber, html, raw, type Raw } from './htm
 import { pill } from './layout.js';
 import { quotingSection, type CaseExtras } from './rfq.js';
 import { partnerGlobe, routeMap } from './motion.js';
+import { caseRail, initials } from './chrome.js';
 
 type Errors = Record<string, string> | undefined;
 const err = (errors: Errors, key: string) => (errors?.[key] ? html`<span class="error" id="${key}-error">${errors[key]}</span>` : '');
@@ -267,31 +268,36 @@ export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw
     <p class="small muted section"><span class="sim">Fictional</span> sample case.</p>`;
   }
   const t = view.terms;
-  return html`<p class="eyebrow">Case ${view.id} · you are ${view.roleLabel}</p>
-  <section class="desk" aria-labelledby="desk-title">
-    <div class="desk-top">
-      <div><div class="over">${view.id} · Sample case · fictional</div><h1 id="desk-title">${view.title}</h1></div>
-      <div role="status" class="status-pill" aria-label="Case status">${view.status}</div>
+  const priceLabel = view.role === 'supplier' || view.role === 'seller_finance' ? 'Your price' : view.award ? 'Awarded price' : 'Latest offer price';
+  const owner = String(view.responsible ?? '').split(' · ')[1] ?? String(view.responsible ?? '');
+  return html`<p class="crumb"><a href="/desk">Trade desk</a> / ${view.id}</p>
+  <section class="casehead" aria-labelledby="desk-title">
+    <div class="ch-top">
+      <div><div class="over">Case ${view.id} · sample case <span class="sim">Fictional</span></div><h1 id="desk-title">${view.title}</h1>
+        <div class="ch-role">You are ${view.roleLabel}${t ? html` · ${fmtNumber(t.quantity)} t · ${t.destination}` : ''}</div></div>
+      <div role="status" class="status-badge" aria-label="Case status">${view.status}</div>
     </div>
-    ${t ? html`<div class="metrics" aria-label="Key figures">
-      <div><div class="k">Cargo quantity</div><div class="value">${fmtNumber(t.quantity)} t</div></div>
-      <div><div class="k">${view.role === 'supplier' || view.role === 'seller_finance' ? 'Your price' : view.award ? 'Awarded price' : 'Latest offer price'}</div><div class="value">${t.quotedPrice ? `$${fmtNumber(t.quotedPrice)}/t` : '—'}</div></div>
-      <div><div class="k">Cargo value</div><div class="value">${t.quotedPrice ? `$${fmtNumber(Number(t.quantity) * Number(t.quotedPrice))}` : '—'}</div></div>
-      <div><div class="k">${view.award ? 'Selected revision' : 'Offer revision'}</div><div class="value">${t.offerRevision ?? '—'}</div></div>
-    </div>` : ''}
-    <div class="desk-body">
-      <div class="box">
-        <div class="label">Responsible now</div>
-        <div class="owner">${view.responsible}</div>
-        <div class="label">Next action</div>
-        <h3 style="margin-top:4px">${view.nextAction.title}</h3>
+    ${caseRail(view.status)}
+    <div class="next">
+      <div class="next-who"><span class="avatar" aria-hidden="true">${initials(owner)}</span><div>
+        <div class="next-lbl">Responsible now · ${view.responsible}</div>
+        <h2 class="next-title">${view.nextAction.title}</h2>
         <p>${view.nextAction.detail}</p>
-        ${view.nextAction.button && view.nextAction.href ? html`<a class="btn gold" href="${view.nextAction.href}">${view.nextAction.button}</a>` : ''}
-        ${view.nextAction.button && view.nextAction.milestone ? html`<button class="btn gold" type="button" disabled aria-describedby="m3-note">${view.nextAction.button}</button>
-        <p id="m3-note" class="small" style="color:var(--desk-soft);margin-top:8px">Contract signatures belong to milestone 3 and are not built yet.</p>` : ''}
-      </div>
-      <div class="box">
-        <h3>Cargo record</h3>
+        ${view.nextAction.button && view.nextAction.milestone ? html`<p id="m3-note" class="small muted">Contract signatures belong to milestone 3 and are not built yet.</p>` : ''}
+      </div></div>
+      ${view.nextAction.button && view.nextAction.href ? html`<a class="btn copper" href="${view.nextAction.href}">${view.nextAction.button}</a>` : ''}
+      ${view.nextAction.button && view.nextAction.milestone ? html`<button class="btn copper" type="button" disabled aria-describedby="m3-note">${view.nextAction.button}</button>` : ''}
+    </div>
+  </section>
+  ${t ? html`<div class="figs" aria-label="Key figures">
+    <div class="fig"><div class="k">Cargo quantity</div><div class="v">${fmtNumber(t.quantity)} t</div></div>
+    <div class="fig"><div class="k">${priceLabel}</div><div class="v">${t.quotedPrice ? `$${fmtNumber(t.quotedPrice)}/t` : '—'}</div></div>
+    <div class="fig"><div class="k">Cargo value</div><div class="v">${t.quotedPrice ? `$${fmtNumber(Number(t.quantity) * Number(t.quotedPrice))}` : '—'}</div></div>
+    <div class="fig"><div class="k">${view.award ? 'Selected revision' : 'Offer revision'}</div><div class="v">${t.offerRevision ?? '—'}</div></div>
+  </div>` : ''}
+  <div class="cols">
+    <div class="col">
+      <div class="card"><h3>Cargo record</h3>
         ${t ? html`<dl class="kv">
           <dt>Product</dt><dd>${t.product}</dd>
           <dt>Quantity</dt><dd>${fmtNumber(t.quantity)} ${t.quantityUnit}</dd>
@@ -300,23 +306,22 @@ export function casePage(view: any, actor?: Actor, extras: CaseExtras = {}): Raw
           <dt>Attachment</dt><dd>${t.attachment}</dd>` : html`<dt>Offers</dt><dd>Other companies’ offers are private.</dd>`}<dt>Contract</dt><dd>${t.contract}</dd><dt>Settlement</dt><dd>${t.settlement}</dd>
         </dl>` : html`<p>Your role does not include the commercial terms.</p>`}
       </div>
-      <div class="box">
-        <h3>Parties</h3>
-        <ul style="margin:0;padding-left:18px">${view.parties.map((p: any) => html`<li>${p.role} · ${p.name} · ${p.organization}</li>`)}</ul>
-        ${view.introduction ? html`<p class="small" style="margin-top:10px">Introduced by ${view.introduction.broker} on ${fmtDate(view.introduction.introducedAt)}.
+      ${t ? html`<div class="card"><h3>Route</h3>${routeMap(t)}</div>` : ''}
+    </div>
+    <div class="col">
+      <div class="card"><h3>Parties</h3>
+        ${view.parties.map((p: any) => html`<div class="party"><span class="avatar" aria-hidden="true">${initials(p.name)}</span><div><b>${p.name}</b><span>${p.organization}</span></div><span class="tag">${p.role}</span></div>`)}
+        ${view.introduction ? html`<p class="small muted" style="margin-top:10px">Introduced by ${view.introduction.broker} on ${fmtDate(view.introduction.introducedAt)}.
           Acknowledged by ${view.introduction.acknowledgements.map((a: any) => a.organization).join(' and ')}.</p>` : ''}
       </div>
-      <div class="box">
-        <h3>Documents</h3>
-        ${view.documents.length ? html`<ul style="margin:0;padding-left:18px">${view.documents.map((d: any) => html`<li><a href="/cases/${view.id}/documents/${d.id}">${d.title}</a> · v${d.version} <span class="sim">Fictional</span></li>`)}</ul>` : html`<p>No documents for your role.</p>`}
-        ${view.permissions.includes('case.export') ? html`<p style="margin-top:12px"><a href="/cases/${view.id}/export.csv">Export case summary (CSV)</a></p>` : ''}
+      <div class="card"><h3>Documents ${view.permissions.includes('case.export') ? html`<a class="h-link" href="/cases/${view.id}/export.csv">Export case summary (CSV)</a>` : ''}</h3>
+        ${view.documents.length ? view.documents.map((d: any) => html`<a class="doc" href="/cases/${view.id}/documents/${d.id}"><span class="ic" aria-hidden="true">PDF</span><span><b>${d.title}</b><span>v${d.version} · <span class="sim">Fictional</span></span></span></a>`) : html`<p>No documents for your role.</p>`}
       </div>
     </div>
-    ${t ? html`<div style="padding:0 22px 22px">${routeMap(t)}</div>` : ''}
-    ${view.history.length ? html`<div style="padding:0 22px 22px"><div class="box"><h3>Case history</h3><ol class="history">
-      ${view.history.map((h: any) => html`<li><time>${fmtDateTime(h.at)} · ${h.actor_label}</time>${h.details?.message ?? h.action}${h.new_status ? html` <span class="small" style="color:var(--desk-soft)">→ ${h.new_status}</span>` : ''}</li>`)}
-    </ol></div></div>` : ''}
-  </section>
+  </div>
+  ${view.history.length ? html`<div class="card section"><h3>Case history</h3><ol class="timeline">
+    ${view.history.map((h: any) => html`<li><time>${fmtDateTime(h.at)} · ${h.actor_label}</time>${h.details?.message ?? h.action}${h.new_status ? html` <span class="to">${h.new_status}</span>` : ''}</li>`)}
+  </ol></div>` : ''}
   ${actor ? quotingSection(view, actor, extras) : ''}
   <p class="small muted section"><span class="sim">Fictional</span> All people, companies, prices and dates in ${view.id} are fictional. Nothing here is a real price, signature or payment.</p>`;
 }
