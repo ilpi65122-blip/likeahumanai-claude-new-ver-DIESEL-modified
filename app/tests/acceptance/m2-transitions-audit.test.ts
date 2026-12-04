@@ -137,7 +137,7 @@ describe('Each state change writes status, audit entry with case version and out
     expect(msgs[0].recipient_email).toBe(EMAILS.mara);
   });
 
-  it('selection: case version 7, "Offer selected", next action "Record the buyer's signature" (milestone 3 wording), audit entry version 7, offer.selected and offer.not_selected messages', async () => {
+  it('selection: case version 7, "Offer selected", next action "Record the buyer\'s signature" (milestone 3 wording), audit entry version 7, offer.selected and offer.not_selected messages', async () => {
     const res = await mara.post(`${CASE}/award`, { offer_id: NQ, revision: 2, expected_version: 6 });
     expect(res.statusCode, res.body).toBe(200);
     expect(res.json().caseVersion).toBe(7);
