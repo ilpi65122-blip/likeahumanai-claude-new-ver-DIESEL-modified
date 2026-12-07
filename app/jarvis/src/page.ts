@@ -21,9 +21,51 @@ async function body(req: IncomingMessage): Promise<URLSearchParams> {
   return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
 }
 
+const STYLE = `<style>
+:root{--navy:#0d2233;--teal:#0f5c63;--ivory:#f7f3ea;--copper:#b0643a;--line:#d9d2c3}
+*{box-sizing:border-box}body{margin:0;font:15px/1.5 system-ui,Segoe UI,Arial,sans-serif;background:var(--ivory);color:var(--navy)}
+header{background:var(--navy);color:#fff;padding:14px 16px}header b{letter-spacing:.06em}main{max-width:1100px;margin:0 auto;padding:16px}
+.sim{display:inline-block;background:var(--copper);color:#fff;border-radius:4px;padding:1px 8px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.live{display:inline-block;background:var(--teal);color:#fff;border-radius:4px;padding:1px 8px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.banner{border:2px dashed var(--copper);background:#fff;padding:12px 14px;border-radius:8px;margin:12px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+h1{font-size:24px;margin:6px 0}h2{font-size:17px;margin:0 0 8px}
+.small{font-size:13px;color:#4b5b66}.ok{color:var(--teal);font-weight:600}.bad{color:var(--copper);font-weight:600}ul{padding-left:18px;margin:6px 0}li{overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f3efe6;padding:8px;border-radius:6px;font-size:12px;max-height:260px;overflow:auto}
+</style>`;
+
+/** The page when JARVIS uses the real Gmail mailbox: what it reads, what it may send, and what happened. No forms. */
+function renderGmail(config: JarvisConfig, worker: ReturnType<typeof createWorker>) {
+  const g = worker.gmail!, s = g.settings(), st = worker.state;
+  const sendText = s.send === 'off'
+    ? 'Off. Approved messages are written to the simulated sent folder; nothing leaves Gmail.'
+    : s.send === 'test'
+      ? `Test. Every approved message goes only to ${s.testTo}, with the intended recipient in the subject. Nobody else receives anything.`
+      : `Live. Approved messages go to their real recipient, but only to: ${s.allowlist.join(', ')}. Anyone else is blocked and shown as a failure.`;
+  const received = g.list('received'), aside = g.list('set-aside'), sent = g.list('sent');
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JARVIS · Gmail ${esc(s.address)}</title>${STYLE}</head><body>
+<header><b>JARVIS · VPS 2</b> · Diesel Global Trading 2027</header>
+<main>
+<h1>Real mailbox: ${esc(s.address)}</h1>
+<div class="banner"><span class="live">Live Gmail</span> JARVIS reads real email from this Gmail account. A person still approves every outgoing message on the platform.
+<ul><li><b>Reads:</b> inbox messages matching <code>${esc(g.query())}</code>, checked every ${Math.round(s.pollMs / 1000)} seconds. It only adds the Gmail label JARVIS-processed; it deletes and moves nothing.</li>
+<li><b>Sending:</b> ${esc(sendText)}</li></ul></div>
+<p class="small">Platform: ${esc(config.platformUrl)} · ${st.platformOnline ? '<span class="ok">connected</span>' : '<span class="bad">not reachable</span>'}
+ · Gmail: ${st.mailboxError ? `<span class="bad">problem: ${esc(st.mailboxError)}</span>` : '<span class="ok">ok</span>'}
+ · last pass ${esc(st.lastTick?.toISOString() ?? 'not yet')} · events handled since start: ${st.handled}</p>
+<div class="grid">
+<section class="card"><h2>Handed to the platform (${received.length})</h2>${received.length ? `<ul>${received.map((r) => `<li>${esc(r.from)} · “${esc(r.subject)}” · ${r.attachments} attachment(s) · ${esc(r.at)}</li>`).join('')}</ul>` : '<p class="small">None yet.</p>'}
+${aside.length ? `<h2 style="margin-top:12px">Set aside</h2><ul>${aside.map((r) => `<li>${esc(r.subject)} · ${esc(r.reason)}</li>`).join('')}</ul>` : ''}</section>
+<section class="card"><h2>Sent through Gmail (${sent.length})</h2>${sent.length ? sent.map((r) => `<p class="small"><b>To ${esc(r.to)}</b>${r.intendedTo !== r.to ? ` (meant for ${esc(r.intendedTo)})` : ''} · ${esc(r.at)}<br>${esc(r.subject)}</p>`).join('') : '<p class="small">Nothing yet.</p>'}</section>
+<section class="card"><h2>JARVIS log</h2><pre>${esc(st.log.slice(0, 60).join('\n')) || 'Nothing yet.'}</pre></section>
+</div></main></body></html>`;
+}
+
 export function startPage(config: JarvisConfig, worker: ReturnType<typeof createWorker>) {
   const { mailbox, state } = worker;
   const render = (notice = '') => {
+    if (worker.gmail) return renderGmail(config, worker);
     const pending = mailbox.pending();
     const processed = mailbox.listProcessed();
     const rejected = mailbox.listRejected();
@@ -87,7 +129,8 @@ ${rejected.length ? `<h2 style="margin-top:12px">Set aside (not a usable email)<
       if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(String(req.headers.host ?? ''))) return send(403, 'This page answers on localhost only.');
       const url = new URL(req.url ?? '/', 'http://localhost');
       if (req.method === 'GET' && url.pathname === '/') return send(200, render(url.searchParams.get('n') ?? ''));
-      if (req.method === 'GET' && url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, platformOnline: state.platformOnline, simulated: true })); }
+      if (req.method === 'GET' && url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, platformOnline: state.platformOnline, simulated: !worker.gmail, mailMode: worker.provider.mode() })); }
+      if (req.method === 'POST' && worker.gmail) return send(404, 'The sample and failure buttons exist only with the simulated mailbox.');
       if (req.method === 'POST') {
         const origin = req.headers.origin;
         if (origin && new URL(origin).host !== req.headers.host) return send(403, 'Cross-site request refused.');

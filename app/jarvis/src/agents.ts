@@ -1,5 +1,5 @@
 // JARVIS's three agents and the delivery step. The orchestrator (worker.ts) routes each committed event here.
-// - Inbox agent: hands simulated emails to the platform, which verifies the sender (unknown or ambiguous: manual review).
+// - Inbox agent: hands emails (simulated folders, or the real Gmail mailbox) to the platform, which verifies the sender (unknown or ambiguous: manual review).
 // - Document agent: checks attachments and revisions, writes findings and source-linked drafts for a human reviewer.
 // - Operations agent: prepares a reminder for the next responsible person after each step.
 // No agent approves, selects, signs or changes a status. Every write is idempotent on the platform side.
@@ -8,11 +8,11 @@ import { PlatformError } from './api.js';
 import { allMatch, checkSheet, compareRevisions, type Finding } from './checks.js';
 import type { JarvisConfig } from './config.js';
 import { readPdf } from './pdf.js';
-import { InboxFormatError, ProviderError, type InboxEmail, type SimulatedMailbox } from './provider.js';
+import { InboxFormatError, ProviderError, type InboxEmail, type MailProvider } from './provider.js';
 
 export interface Ctx {
   api: PlatformApi;
-  mailbox: SimulatedMailbox;
+  mailbox: MailProvider;
   config: JarvisConfig;
   log: (line: string) => void;
   sleep: (ms: number) => Promise<void>;
@@ -36,11 +36,11 @@ async function saveTask(c: Ctx, body: Record<string, unknown>) {
 
 export async function processInbox(c: Ctx): Promise<number> {
   let n = 0;
-  for (const file of c.mailbox.pending()) {
+  for (const file of await c.mailbox.pending()) {
     let e: InboxEmail;
-    try { e = c.mailbox.read(file); } catch (err) {
+    try { e = await c.mailbox.read(file); } catch (err) {
       if (!(err instanceof InboxFormatError)) throw err;
-      c.mailbox.reject(file, err.message);
+      await c.mailbox.reject(file, err.message);
       c.log(`Inbox file ${file} is not a usable email (${err.message}). Moved to the rejected folder; other work goes on.`);
       n++;
       continue;
@@ -53,17 +53,19 @@ export async function processInbox(c: Ctx): Promise<number> {
     });
     let r;
     try {
-      r = await c.api.inbound({ providerMessageId: e.messageId, from: e.from, to: e.to, subject: e.subject, body: e.body, receivedAt: e.receivedAt, attachments });
+      r = await c.api.inbound({ providerMessageId: e.messageId, from: e.from, to: e.to, subject: e.subject, body: e.body, receivedAt: e.receivedAt, attachments,
+        simulated: c.mailbox.kind !== 'gmail' });
     } catch (err) {
       // The platform refused this email's format (4xx): set it aside. Offline or server errors: keep it and try again later.
       if (!(err instanceof PlatformError) || ![400, 413, 415, 422].includes(err.status)) throw err;
-      c.mailbox.reject(file, `The platform refused it: ${err.message}`);
+      await c.mailbox.reject(file, `The platform refused it: ${err.message}`);
       c.log(`Email ${e.messageId} refused by the platform (${err.message}). Moved to the rejected folder; other work goes on.`);
       n++;
       continue;
     }
     c.log(`Email ${e.messageId} from ${e.from}: ${r.duplicate ? 'already received (stored once)' : r.status === 'matched' ? `matched to ${r.caseId}` : `manual review (${r.reason})`}`);
-    c.mailbox.markProcessed(file);
+    await c.mailbox.markProcessed(file);
+    c.mailbox.noteHandled?.(e);
     n++;
   }
   return n;
@@ -184,31 +186,38 @@ async function operations(c: Ctx, ev: JarvisEvent, ctx: CaseContext) {
 export async function deliver(c: Ctx, ev: JarvisEvent) {
   const n = await c.api.notification(ev.entityId);
   if (n.status !== 'queued') return `notification ${n.status}`;
+  const simulated = c.mailbox.mode() === 'simulated' || c.mailbox.mode() === 'gmail-receive';
   for (let attempt = 1; attempt <= c.config.maxTries; attempt++) {
     const key = `${ev.id}:${attempt}`;
-    const receipt = c.mailbox.lookup(n.idempotencyKey);
+    const receipt = await c.mailbox.lookup(n.idempotencyKey);
     if (receipt) {
-      await c.api.attempt(n.id, { attemptKey: `${key}:receipt`, result: 'receipt_found', providerMessageId: receipt.providerMessageId, detail: 'Provider receipt found; not sent again.' });
+      await c.api.attempt(n.id, { attemptKey: `${key}:receipt`, result: 'receipt_found', providerMessageId: receipt.providerMessageId, simulated, detail: 'Provider receipt found; not sent again.' });
       c.log(`Notification ${n.id}: provider already accepted it (${receipt.providerMessageId}); not sent again.`);
       return 'delivered (receipt found)';
     }
     if (attempt > 1) await c.api.attempt(n.id, { attemptKey: `${key}:receipt`, result: 'receipt_missing', detail: 'No provider receipt; sending again.' });
     try {
-      const providerMessageId = c.mailbox.send({ idempotencyKey: n.idempotencyKey, to: n.to, subject: n.subject, body: n.body });
-      await c.api.attempt(n.id, { attemptKey: `${key}:send`, result: 'delivered', providerMessageId, detail: 'Accepted by the simulated provider.' });
-      c.log(`Notification ${n.id} delivered to the simulated provider for ${n.to}.`);
+      const providerMessageId = await c.mailbox.send({ idempotencyKey: n.idempotencyKey, to: n.to, subject: n.subject, body: n.body });
+      await c.api.attempt(n.id, { attemptKey: `${key}:send`, result: 'delivered', providerMessageId, simulated, detail: `Accepted by ${c.mailbox.acceptedBy()}.` });
+      c.log(`Notification ${n.id} delivered to ${c.mailbox.acceptedBy()} for ${n.to}.`);
       return 'delivered';
     } catch (e) {
       if (!(e instanceof ProviderError)) throw e;
       await c.api.attempt(n.id, { attemptKey: `${key}:send`, result: e.kind === 'timeout' ? 'timeout' : 'refused', detail: e.message });
       c.log(`Notification ${n.id}: attempt ${attempt} ${e.kind}.`);
+      if (e.kind === 'blocked') {
+        // A safety rule, not a provider problem: trying again would give the same answer. The operator sees it under failures.
+        await c.api.attempt(n.id, { attemptKey: `${ev.id}:gave_up`, result: 'gave_up', detail: `Not sent: ${e.message}` });
+        c.log(`Notification ${n.id} not sent: ${e.message}`);
+        return 'blocked';
+      }
       if (attempt < c.config.maxTries) await c.sleep(c.config.retryBaseMs * 2 ** (attempt - 1));
     }
   }
   // Last look before giving up: a timeout may still have been accepted.
-  const late = c.mailbox.lookup(n.idempotencyKey);
+  const late = await c.mailbox.lookup(n.idempotencyKey);
   if (late) {
-    await c.api.attempt(n.id, { attemptKey: `${ev.id}:final:receipt`, result: 'receipt_found', providerMessageId: late.providerMessageId, detail: 'Provider receipt found.' });
+    await c.api.attempt(n.id, { attemptKey: `${ev.id}:final:receipt`, result: 'receipt_found', providerMessageId: late.providerMessageId, simulated, detail: 'Provider receipt found.' });
     return 'delivered (receipt found)';
   }
   await c.api.attempt(n.id, { attemptKey: `${ev.id}:gave_up`, result: 'gave_up', detail: `Not delivered after ${c.config.maxTries} attempts. The operator can retry it.` });

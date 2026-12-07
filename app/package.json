@@ -11,6 +11,7 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "jarvis": "tsx jarvis/src/main.ts",
+    "jarvis:check-gmail": "tsx jarvis/src/check-gmail.ts",
     "backup": "tsx platform/src/backup-cli.ts backup",
     "restore": "tsx platform/src/backup-cli.ts restore"
   },
@@ -22,10 +23,15 @@
     "@fastify/multipart": "^9.4.0",
     "@fastify/static": "^11.0.0",
     "fastify": "^5.12.8",
+    "imapflow": "^2.12.2",
+    "mailparser": "^3.15.2",
+    "nodemailer": "^10.6.4",
     "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@types/mailparser": "^3.9.0",
     "@types/node": "^26.6.11",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "tsx": "^4.23.15",
     "typescript": "^7.0.2",
