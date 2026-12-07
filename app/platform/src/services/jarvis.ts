@@ -21,7 +21,10 @@ const bad = (message: string) => new HttpError(400, message, 'bad_request');
 
 /* ---------------- service token ---------------- */
 
-export async function registerServiceToken(q: Queryable, token: string, label = 'JARVIS worker'): Promise<void> {
+export async function registerServiceToken(q: Queryable, token: string, label = 'JARVIS worker', opts: { replace?: boolean } = {}): Promise<void> {
+  // Security review 2026-12-07: at start-up the current token is the only one. A changed JARVIS_SERVICE_TOKEN
+  // (rotation after a leak) stops the old token at once instead of leaving it valid for ever.
+  if (opts.replace) await q.query(`DELETE FROM service_tokens WHERE user_id = $1 AND token_hash <> $2`, [JARVIS_USER_ID, sha256(token)]);
   await q.query(`INSERT INTO service_tokens (token_hash, user_id, label) VALUES ($1, $2, $3) ON CONFLICT (token_hash) DO NOTHING`,
     [sha256(token), JARVIS_USER_ID, label]);
 }

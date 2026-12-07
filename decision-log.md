@@ -47,6 +47,8 @@ Details of each milestone are in its prompt file, `milestones/<milestone>/instru
 | 2026-12-04 | M5 | Pilot built on branch `pilot-broker` (on top of milestone 4): case `DGT-2027-P01`, brokerage mandate, fee agreement before the seller's countersignature, fee invoice and commission statement when the cargo payment is confirmed, payee-only views. Waiting for my PC test. | Claude |
 | 2026-12-04 | M5 | Pilot people are placeholder accounts named after their role; countries and registration numbers "To confirm". Four-eyes admission and bank-detail changes are not built yet. | Claude |
 | 2026-12-04 | Pilot | Delivery documents: commercial invoice, bill of lading, quality and quantity certificates, certificate of origin, manifest, notice of readiness, discharge report, terminal receipt. | Claude |
+| 2026-12-07 | Security | Pre-pilot security review. Fixed: the local demo controls ("Simulate as", Reset, message preview with private links) now answer only to a request from this computer that did not pass through a proxy and uses a local host name, and are off when `HOST` is a network address (`DEV_PREVIEW=true` with such a `HOST` refuses to start). | Claude |
+| 2026-12-07 | Security | Fixed: sign-in redirect accepts only paths on this site (`/\host` refused); downloads use a safe `Content-Disposition` (quotes, line breaks, accents); CSV export neutralises spreadsheet formulas; unknown emails take as long as wrong passwords; the invitation form for an existing account counts wrong passwords under the sign-in lockout; a changed JARVIS service token replaces the old one at start-up; HSTS when `COOKIE_SECURE=true`; the JARVIS mailbox page answers on localhost only. Tests: `app/tests/acceptance/security-review.test.ts`. | Claude |
 
 ## Open questions for me (before the live pilot)
 
@@ -83,3 +85,8 @@ Claude's assumptions I can still change:
 15. May JARVIS later use an outside AI service to read documents and draft messages? Today its checks are plain rules.
 16. After the award, Leon can get both the platform's step message and a JARVIS reminder that Iris approves. Keep both, or let JARVIS reminders replace step messages?
 17. Milestone 4 was not run on your Windows PC. Please try section 5d of `app/SETUP-WINDOWS.md` and tell me what fails.
+
+## Open questions from the security review (2026-12-07)
+
+18. Before partners reach the app from the internet: it needs HTTPS in front (then `COOKIE_SECURE=true`, `DEV_PREVIEW=false`), a rate limit per address on sign-in and "Request access", and a way for a person to reset a forgotten password. None of this is built; deployment stays off until you say so.
+19. Sessions last 12 hours and end only on sign-out or expiry. Should revoking a membership also sign the person out everywhere (today their pages are refused at once, but the session stays)?

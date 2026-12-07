@@ -1,7 +1,7 @@
 // Server-rendered pages. They work without JavaScript and call the same services (and permission checks) as the API.
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { AppContext } from '../server.js';
-import { isLoopback, SESSION_COOKIE } from '../server.js';
+import { attachmentHeader, isLocalRequest, SESSION_COOKIE } from '../server.js';
 import { getCaseAccess, isOperator, requireActor, requireOperator, type Actor } from '../authz.js';
 import { actorFromSession, createSession, recordSignIn, signIn, signOut } from '../services/auth.js';
 import { audit } from '../services/audit.js';
@@ -29,6 +29,13 @@ import { page } from '../views/layout.js';
 import * as v from '../views/pages.js';
 import type { Raw } from '../views/html.js';
 import { setSessionCookie } from './api.js';
+
+/** After sign-in, only a path on this site: not //host, /\host (browsers read it as //host) or control characters. */
+export function safeNext(next: unknown): string {
+  if (typeof next !== 'string' || !next.startsWith('/') || next.length > 2000) return '/desk';
+  if (/^\/[\\/]/.test(next) || /[\\\x00-\x1f\x7f]/.test(next)) return '/desk';
+  return next;
+}
 
 const DEMO_LABELS: Record<string, string> = {
   usr_iris: 'Operator', usr_mara: 'Buyer', usr_leon: 'Supplier', usr_omar: 'Seller finance', usr_eva: 'Broker', usr_ines: 'Rival supplier',
@@ -132,7 +139,7 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
       const { sessionToken, actor } = await signIn(db, b.email, b.password);
       await recordSignIn(db, actor);
       setSessionCookie(reply, sessionToken, config.cookieSecure);
-      const next = typeof b.next === 'string' && b.next.startsWith('/') && !b.next.startsWith('//') ? b.next : '/desk';
+      const next = safeNext(b.next);
       return reply.redirect(next, 303);
     } catch (e) {
       if (!(e instanceof HttpError) || ![401, 429].includes(e.status)) throw e;
@@ -162,7 +169,7 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
   });
 
   app.get('/dev/outbox', async (req, reply) => {
-    if (!config.devPreview || !isLoopback(req.ip)) throw notFound();
+    if (!config.devPreview || !isLocalRequest(req)) throw notFound();
     return send(req, reply, 'Message preview', v.outboxPage(await listOutbox(db)), { current: '/dev/outbox' });
   });
 
@@ -294,12 +301,12 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
   app.get<{ Params: { id: string } }>('/cases/:id/export.csv', async (req, reply) => {
     if (!signedIn(req, reply)) return reply;
     const body = await cases.exportCase(db, req.actor, req.params.id, todayOf(config));
-    return reply.type('text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${req.params.id}-summary.csv"`).send(body);
+    return reply.type('text/csv; charset=utf-8').header('Content-Disposition', attachmentHeader(`${req.params.id}-summary.csv`)).send(body);
   });
   app.get<{ Params: { id: string; docId: string } }>('/cases/:id/documents/:docId', async (req, reply) => {
     if (!signedIn(req, reply)) return reply;
     const d = await cases.downloadDocument(db, req.actor, req.params.id, req.params.docId);
-    return reply.type(d.mimeType).header('Content-Disposition', `attachment; filename="${d.filename}"`).send(d.content);
+    return reply.type(d.mimeType).header('Content-Disposition', attachmentHeader(d.filename)).send(d.content);
   });
 
   app.get<{ Params: { id: string } }>('/company/:id', async (req, reply) => {
@@ -416,7 +423,7 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
     return out;
   };
   /* JARVIS workspace (owner request 2026-12-04): the local demo controls appear only with DEV_PREVIEW on this computer. */
-  const demoOn = (req: FastifyRequest) => config.devPreview && isLoopback(req.ip);
+  const demoOn = (req: FastifyRequest) => config.devPreview && isLocalRequest(req);
   const DEMO_IDS = [...SEED_ACCOUNTS.filter((a) => a.id !== 'usr_tom' && a.id !== 'usr_sofia'), ...PILOT_ACCOUNTS];
   const demoAccounts = () => DEMO_IDS.map((a) => ({ id: a.id, name: a.name, label: DEMO_LABELS[a.id] ?? a.title }));
   const jarvisView = async (req: FastifyRequest, actor: Actor, x = {}, view: JarvisView = 'today') => {
@@ -495,6 +502,6 @@ export async function pageRoutes(app: FastifyInstance, { db, config }: AppContex
   app.get<JP>('/jarvis/attachments/:id', async (req, reply) => {
     if (!signedIn(req, reply)) return reply;
     const f = await jv.downloadInboundAttachment(db, req.actor, req.params.id);
-    return reply.type(f.mimeType).header('Content-Disposition', `attachment; filename="${f.filename.replace(/["\r\n]/g, '')}"`).send(f.content);
+    return reply.type(f.mimeType).header('Content-Disposition', attachmentHeader(f.filename)).send(f.content);
   });
 }

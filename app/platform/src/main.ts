@@ -27,7 +27,7 @@ const upgraded = await upgradeAwardedCases(db);
 if (upgraded) console.log(`Drafted the contract for ${upgraded} awarded case(s) (milestone 3).`);
 // Milestone 4: the JARVIS service token (hash stored; the token itself never goes to Git).
 const jt = ensureJarvisToken(config);
-await registerServiceToken(db, jt.token);
+await registerServiceToken(db, jt.token, 'JARVIS worker', { replace: true });
 const app = await buildServer({ db, config });
 await app.listen({ port: config.port, host: config.host });
 const url = `http://localhost:${config.port}`;

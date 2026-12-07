@@ -1,7 +1,7 @@
 // Milestone 4: the scoped JARVIS API (service token only) and the partner/operator JARVIS API (signed-in people).
 import type { FastifyInstance } from 'fastify';
 import type { AppContext } from '../server.js';
-import { isLoopback } from '../server.js';
+import { attachmentHeader, isLocalRequest } from '../server.js';
 import * as jv from '../services/jarvis.js';
 import { backupSnapshot } from '../backup.js';
 import { notFound } from '../security.js';
@@ -29,7 +29,7 @@ export async function jarvisServiceRoutes(api: FastifyInstance, { db }: AppConte
   api.post<{ Params: { id: string } }>('/notifications/:id/attempts', async (req) => jv.recordAttempt(db, req.params.id, req.body));
   // Backup of every table and stored file, for `npm run backup`. This computer only.
   api.get('/admin/backup', async (req) => {
-    if (!isLoopback(req.ip)) throw notFound();
+    if (!isLocalRequest(req)) throw notFound();
     return backupSnapshot(db);
   });
 }
@@ -44,6 +44,6 @@ export async function jarvisApiRoutes(api: FastifyInstance, { db }: AppContext) 
   api.post<{ Params: { id: string } }>('/jarvis/notifications/:id/retry', async (req) => jv.retryNotification(db, req.actor, req.params.id, req.body));
   api.get<{ Params: { id: string } }>('/jarvis/attachments/:id', async (req, reply) => {
     const f = await jv.downloadInboundAttachment(db, req.actor, req.params.id);
-    return reply.type(f.mimeType).header('Content-Disposition', `attachment; filename="${f.filename.replace(/["\r\n]/g, '')}"`).send(f.content);
+    return reply.type(f.mimeType).header('Content-Disposition', attachmentHeader(f.filename)).send(f.content);
   });
 }
