@@ -12,6 +12,11 @@ drafts that a person must approve, delivers approved notifications through a sim
 and sends unclear emails to the operator for manual review. Plus backup and an isolated restore.
 Everything is fictional. Nothing is deployed, sent or paid, and no real email is received or sent.
 
+## Connect JARVIS to the real Gmail mailbox (optional, about 10 minutes)
+
+Get the code first (`git fetch origin; git checkout main; git pull`, then `cd app; npm install`), then follow
+section 5f. Until you do, JARVIS keeps using the simulated mailbox and nothing real is read or sent.
+
 ## Already ran milestone 4? Get milestone 5, the first pilot cargo (3 commands)
 
 Stop the app (Ctrl+C) if it is running, then in PowerShell, in the repo folder:
@@ -233,6 +238,92 @@ All terms are working assumptions and the people are placeholder accounts (test 
 6. Open the brokerage record as Iris: DGT's fee invoice USD 12,500 and Ronifica's statement USD 37,500, due 15 days after
    the receipt's value date. Iris confirms DGT's fee received; Ronifica confirms its own. The mandate shows "Commission paid".
 
+## 5f. Connect JARVIS to the real Gmail mailbox (optional, about 10 minutes)
+
+JARVIS can read and send real email through one Gmail account (`ilpi65122@gmail.com`). It is **off until you switch it
+on in `app\.env`**, and you can switch it back off at any time. What stays the same: a person approves every outgoing
+message on the platform, unknown senders go to manual review, and JARVIS never deletes or moves your mail.
+
+**What JARVIS reads.** Only inbox messages with "DGT" in the subject, received from the day you first switch it on,
+that it has not handled yet. It adds the Gmail label `JARVIS-processed` to each one so it never reads it twice
+(`JARVIS-set-aside` too if it could not use it). It does not change read/unread, delete or move anything.
+Change what it reads with `JARVIS_GMAIL_FILTER` (Gmail search words) and `JARVIS_GMAIL_SINCE` (a date).
+
+**What JARVIS sends** (`JARVIS_GMAIL_SEND`):
+
+| Setting | What happens to a message a person approved |
+|---|---|
+| `off` (start here) | Nothing leaves Gmail. It goes to the simulated sent folder, as before. |
+| `test` | It is sent only to `JARVIS_GMAIL_TEST_TO` (default: the JARVIS mailbox itself), with the real recipient in the subject. Nobody else gets anything. |
+| `live` | It is sent to the real recipient, but **only** if that address (or its @domain) is on `JARVIS_SEND_ALLOWLIST`. Anyone else is blocked and shown under Delivery failures. |
+
+The fictional test accounts (Mara, Leon...) have `.example` addresses, so `live` blocks them unless you list them.
+
+### Step 1: make a Google app password (once)
+
+JARVIS signs in with an **app password**, a separate 16-letter password only for JARVIS. Your normal Gmail password is
+never used or stored, and you can delete the app password in one click.
+
+1. Sign in to Gmail as `ilpi65122@gmail.com` in your browser.
+2. Turn on 2-Step Verification if it is off: https://myaccount.google.com/signinoptions/twosv
+   (Google only offers app passwords when 2-Step Verification is on.)
+3. Open https://myaccount.google.com/apppasswords, type the name `DGT JARVIS`, press **Create**.
+4. Google shows 16 letters in four groups, like `abcd efgh ijkl mnop`. Copy them now; Google shows them only once.
+
+If the app passwords page says the setting is not available, your account uses Advanced Protection or is a work
+account whose administrator turned app passwords off. Tell Claude; JARVIS then needs a Google OAuth sign-in instead.
+Changing your Google password later cancels every app password: make a new one and put it in `.env` again.
+(Google: https://support.google.com/mail/answer/185833)
+
+IMAP is always on for personal Gmail accounts since January 2025, so there is nothing to switch on in Gmail's settings
+(Google: https://support.google.com/mail/answer/7126229).
+
+### Step 2: put the settings in `app\.env` (on your PC only)
+
+Open `app\.env` in Notepad (`notepad .env` from the `app` folder) and add these lines at the end. Paste your own
+app password; spaces are fine.
+
+```
+JARVIS_MAIL_MODE=gmail
+JARVIS_GMAIL_ADDRESS=ilpi65122@gmail.com
+JARVIS_GMAIL_APP_PASSWORD=abcd efgh ijkl mnop
+JARVIS_GMAIL_SEND=off
+```
+
+`.env` is never committed to GitHub (it is in `.gitignore`). Do not paste the app password into a chat, an issue or
+any other file. If it ever leaks, delete it at https://myaccount.google.com/apppasswords and make a new one.
+
+### Step 3: check the connection (sends nothing)
+
+```powershell
+cd app
+npm run jarvis:check-gmail
+```
+
+You should see `IMAP login OK`, the number of messages JARVIS would read, and `SMTP login OK (no message sent)`.
+If Google refuses the login, check the address and that you pasted the app password, not your normal password.
+
+### Step 4: run JARVIS with Gmail
+
+Two windows, as in section 5d: `npm start` in the first, `npm run jarvis` in the second. The second window now says
+`REAL Gmail ilpi65122@gmail.com`, and http://localhost:3100 shows what JARVIS reads, what it handed to the platform and
+what it sent. The JARVIS pages on http://localhost:3000/jarvis show a **Live email** note instead of "Simulated".
+
+### Step 5: try it
+
+1. **Receive.** From another email account, send an email to `ilpi65122@gmail.com` with the subject
+   `DGT-2027-027 specification sheet` and a PDF attached. Within a minute it appears on the platform. Your sending
+   address is not one of the fictional accounts, so it lands under **Manual review** for Iris with the reason
+   "unknown sender". That is the safety rule working. (To have it matched to the case, the sender must be a named
+   account on the platform with access to the case.)
+2. **Send, as a test.** Set `JARVIS_GMAIL_SEND=test` in `.env` and restart JARVIS (Ctrl+C, `npm run jarvis`). Sign in as
+   Mara, approve a JARVIS draft on http://localhost:3000/jarvis/drafts. Within seconds the message arrives in the
+   `ilpi65122@gmail.com` inbox with the subject `[DGT test, meant for ...]`. Nobody else receives it.
+3. **Live** (only when you are ready to email real partners): set `JARVIS_GMAIL_SEND=live` and
+   `JARVIS_SEND_ALLOWLIST=` with the exact addresses or `@domains` JARVIS may write to, comma-separated.
+
+To switch Gmail off again: set `JARVIS_MAIL_MODE=simulated` (or delete the line) and restart JARVIS.
+
 ## 6. Run the tests
 
 ```powershell
@@ -280,8 +371,10 @@ $env:TEST_DATABASE_URL="postgres://dgt:choose-a-local-password@localhost:5432/dg
 
 ## What is switched off
 
-- **Email, WhatsApp, Telegram:** off. Messages are saved and shown only at http://localhost:3000/dev/outbox, on this computer.
-  JARVIS reads and writes only the local simulated mailbox (`app\.jarvis\mailbox`), shown at http://localhost:3100.
+- **WhatsApp, Telegram:** off. Platform messages are saved and shown only at http://localhost:3000/dev/outbox, on this computer.
+- **Email:** JARVIS uses the local simulated mailbox (`app\.jarvis\mailbox`, shown at http://localhost:3100) unless you
+  switch on the real Gmail mailbox in `.env` (section 5f). Even then it sends nothing unless `JARVIS_GMAIL_SEND` is
+  `test` or `live`, and only what a person approved.
 - **Payments and real market data:** not built. The app refuses to start if `LIVE_MESSAGING` or `PAYMENTS` is set to `true`.
 - **Deployment:** none. The app listens on `127.0.0.1` only.
 
@@ -289,6 +382,8 @@ $env:TEST_DATABASE_URL="postgres://dgt:choose-a-local-password@localhost:5432/dg
 
 - `npm` is blocked by script policy: run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, or use `npm.cmd`.
 - "Port already in use": another copy is running. Close it, or use `$env:PORT=3005` (JARVIS then needs `$env:PORT=3005` too, so it finds the app).
+- JARVIS says "Gmail mailbox problem" or "Invalid credentials": run `npm run jarvis:check-gmail` and see section 5f, step 3.
+  JARVIS keeps handling cases meanwhile and tries Gmail again every minute.
 - JARVIS says "Platform not reachable" or "No service token yet": start the app first (`npm start`); it writes the token
   file `app\.jarvis\service-token` that JARVIS reads. Never copy this file into Git.
 - Forgot which window is the applicant: use **Message preview**; the "application received" message holds the status link.

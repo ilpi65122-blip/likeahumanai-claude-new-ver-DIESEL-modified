@@ -47,6 +47,10 @@ Details of each milestone are in its prompt file, `milestones/<milestone>/instru
 | 2026-12-04 | M5 | Pilot built on branch `pilot-broker` (on top of milestone 4): case `DGT-2027-P01`, brokerage mandate, fee agreement before the seller's countersignature, fee invoice and commission statement when the cargo payment is confirmed, payee-only views. Waiting for my PC test. | Claude |
 | 2026-12-04 | M5 | Pilot people are placeholder accounts named after their role; countries and registration numbers "To confirm". Four-eyes admission and bank-detail changes are not built yet. | Claude |
 | 2026-12-04 | Pilot | Delivery documents: commercial invoice, bill of lading, quality and quantity certificates, certificate of origin, manifest, notice of readiness, discharge report, terminal receipt. | Claude |
+| 2026-12-07 | JARVIS email | Go-ahead to connect JARVIS to the real Gmail mailbox ilpi65122@gmail.com ("go" in the project chat). | Me |
+| 2026-12-07 | JARVIS email | Gmail through IMAP/SMTP with a Google app password kept only in my `.env`. Simulated mailbox stays the default (`JARVIS_MAIL_MODE=simulated`). | Claude |
+| 2026-12-07 | JARVIS email | JARVIS reads only inbox mail with "DGT" in the subject from the day it is switched on, and only labels it (`JARVIS-processed`); it deletes, moves and marks nothing. | Claude |
+| 2026-12-07 | JARVIS email | Sending has three steps: `off` (default, still simulated), `test` (only to the JARVIS mailbox), `live` (only to an allowlist). Every message still needs a person's approval on the platform. | Claude |
 
 ## Open questions for me (before the live pilot)
 
@@ -80,6 +84,10 @@ Claude's assumptions I can still change:
 ## Open questions from milestone 4
 
 14. Which real mailbox and mail provider should JARVIS use for the pilot, and which address do partners write to? (Also open question 5.)
+    Partly answered 7 December 2026: Gmail ilpi65122@gmail.com, built behind `JARVIS_MAIL_MODE=gmail`. Still open: a
+    separate address for partners (a personal mailbox mixes private mail), and which addresses go on the live allowlist.
+18. The Gmail connection was tested against a fake Gmail only. Please run `npm run jarvis:check-gmail` and section 5f of
+    `app/SETUP-WINDOWS.md` on your PC and tell me what fails.
 15. May JARVIS later use an outside AI service to read documents and draft messages? Today its checks are plain rules.
 16. After the award, Leon can get both the platform's step message and a JARVIS reminder that Iris approves. Keep both, or let JARVIS reminders replace step messages?
 17. Milestone 4 was not run on your Windows PC. Please try section 5d of `app/SETUP-WINDOWS.md` and tell me what fails.

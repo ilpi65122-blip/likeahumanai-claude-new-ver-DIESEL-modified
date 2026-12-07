@@ -5,7 +5,14 @@ import { fmtDateTime, html, raw, type Raw } from './html.js';
 import { explainer, sectionHead, sidebar, simulateBar, todayGrid, todayModel, VIEWS, type JarvisView, type WorkspaceCtx } from './jarvisWorkspace.js';
 
 type Errors = Record<string, string> | undefined;
-export interface JarvisExtras { errors?: Errors; values?: Record<string, any>; message?: string; form?: string; }
+export interface JarvisExtras { errors?: Errors; values?: Record<string, any>; message?: string; form?: string; mailMode?: string; }
+
+/** The mailbox JARVIS last reported (simulated unless the owner connected Gmail). */
+export const mailModeOf = (st: any): string => st?.worker?.mailMode || 'simulated';
+const live = (mode?: string) => !!mode && mode.startsWith('gmail');
+const sendNote = (mode?: string) => mode === 'gmail-live' ? 'Real email: once approved, JARVIS sends it from Gmail (allow-listed recipients only).'
+  : mode === 'gmail-test' ? 'Test mode: once approved, JARVIS sends it only to its own test address, not to the recipient.'
+  : 'Simulated email: it goes to the local preview only.';
 
 const csrf = (actor: Actor) => html`<input type="hidden" name="_csrf" value="${actor.csrfToken}">`;
 const err = (errors: Errors, key: string) => (errors?.[key] ? html`<span class="error" id="${key}-error">${errors[key]}</span>` : '');
@@ -17,7 +24,7 @@ const outcomeClass = (o: string) => (o === 'matches' || o === 'ok' ? 'approved' 
 const STATUS_LABEL: Record<string, string> = {
   pending: 'Waiting for review', approved: 'Approved · notification queued', rejected: 'Rejected', noted: 'Read', superseded: 'No longer needed',
   blocked: 'Recipient no longer has access', open: 'Open', done: 'Done', dismissed: 'Dismissed', matched: 'Matched to case', manual_review: 'Manual review',
-  queued: 'Queued', delivered: 'Delivered (simulated)', failed: 'Delivery failed',
+  queued: 'Queued', delivered: 'Delivered', failed: 'Delivery failed',
 };
 const statusPill = (s: string) => html`<span class="pill ${['approved', 'noted', 'done', 'matched', 'delivered'].includes(s) ? 'approved' : ['rejected', 'blocked', 'failed', 'dismissed'].includes(s) ? 'rejected' : 'pending'}">${STATUS_LABEL[s] ?? s}</span>`;
 
@@ -81,7 +88,7 @@ function draftCard(actor: Actor, d: any, x: JarvisExtras, back: string): Raw {
         <div class="field"><label for="s-${d.id}">Subject</label><input type="text" id="s-${d.id}" name="subject" value="${vals.subject ?? d.subject}" required maxlength="300">${err(e, 'subject')}</div>
         <div class="field"><label for="b-${d.id}">Message (you can edit it before approving)</label><textarea id="b-${d.id}" name="body" rows="6" required maxlength="5000">${vals.body ?? d.body}</textarea>${err(e, 'body')}</div>`}
         <div class="actions"><button class="btn gold" type="submit">${selfDraft ? 'Mark as read' : 'Approve and queue the message'}</button>
-          ${selfDraft ? '' : html`<span class="small muted">Simulated email: it goes to the local preview only.</span>`}</div>
+          ${selfDraft ? '' : html`<span class="small muted">${sendNote(x.mailMode)}</span>`}</div>
       </form>
       ${selfDraft ? '' : html`<details><summary>Reject this draft</summary>
         <form method="post" action="/jarvis/drafts/${d.id}/reject" class="stack">${csrf(actor)}<input type="hidden" name="expected_version" value="${d.version}"><input type="hidden" name="back" value="${back}">
@@ -94,7 +101,7 @@ function emailCard(actor: Actor, e: any, x: JarvisExtras, cases: { id: string; p
   const form = `email:${e.id}`;
   const errs = errsFor(x, form);
   return html`<article class="card" id="email-${e.id}">
-    <p class="eyebrow">Simulated email · ${fmtDateTime(e.received_at)} · ${statusPill(e.status)}</p>
+    <p class="eyebrow">${live(x.mailMode) && !String(e.provider_message_id).endsWith('simulated>') ? 'Email' : 'Simulated email'} · ${fmtDateTime(e.received_at)} · ${statusPill(e.status)}</p>
     <h3>${e.subject || '(no subject)'}</h3>
     <p class="small"><strong>From:</strong> ${e.from_address}${e.sender_name ? html` (${e.sender_name})` : ''} · <strong>Message ID:</strong> ${e.provider_message_id}${e.case_id ? html` · <strong>Case:</strong> <a href="/cases/${e.case_id}">${e.case_id}</a>` : ''}</p>
     ${e.review_reason ? html`<p class="note copper small"><strong>Why manual review:</strong> ${e.review_reason}</p>` : ''}
@@ -138,7 +145,13 @@ export function jarvisPage(actor: Actor, qv: any, cases: { id: string; people: {
   const back = VIEWS[view].path;
   const sources = qv.emails.filter((e: any) => e.status !== 'manual_review');
   const others = qv.notifications.filter((n: any) => n.status !== 'failed');
-  const simNote = html`<div class="note jw-simnote"><span class="sim">Simulated</span> Email in and out is simulated: nothing is received from or sent to a real mailbox. JARVIS prepares tasks and drafts;
+  const mode = mailModeOf(qv.status);
+  x = { ...x, mailMode: mode };
+  const simNote = live(mode)
+    ? html`<div class="note jw-simnote"><span class="pill approved">Live email</span> JARVIS reads a real Gmail mailbox (${qv.status.worker?.provider ?? 'Gmail'}).
+      ${mode === 'gmail-live' ? 'Approved messages are sent for real, only to allow-listed addresses.' : mode === 'gmail-test' ? 'Approved messages go only to the JARVIS test address, never to the recipient.' : 'Sending stays simulated: approved messages go to the local preview only.'}
+      JARVIS prepares tasks and drafts; only the assigned reviewer can approve one, and approving never changes an offer or a case status.</div>`
+    : html`<div class="note jw-simnote"><span class="sim">Simulated</span> Email in and out is simulated: nothing is received from or sent to a real mailbox. JARVIS prepares tasks and drafts;
     only the assigned reviewer can approve one, and approving never changes an offer or a case status. Demo queue · external delivery disabled.</div>`;
   let body: Raw;
   switch (view) {
@@ -194,7 +207,7 @@ export function casePanel(view: any, panel: any): Raw {
     ${t ? html`<p>${t.detail}</p>${findingsList(t.findings)}` : html`<p class="muted">JARVIS has nothing for you on this case.</p>`}
     ${d ? html`<p class="small" style="margin-top:10px"><strong>${d.kindLabel}:</strong> ${d.subject} · ${statusPill(d.status)}
       ${panel.openDrafts ? html` · <a href="/jarvis/drafts">Review ${panel.openDrafts} draft${panel.openDrafts === 1 ? '' : 's'}</a>` : ''}</p>` : ''}
-    <p class="small muted">${panel.status.online ? 'JARVIS online.' : 'JARVIS is offline. Cases continue; new emails and drafts wait.'} Demo queue · external delivery disabled.</p>
+    <p class="small muted">${panel.status.online ? 'JARVIS online.' : 'JARVIS is offline. Cases continue; new emails and drafts wait.'} ${mailModeOf(panel.status) === 'gmail-live' ? 'Email: live Gmail (allow-listed recipients only).' : mailModeOf(panel.status) === 'gmail-test' ? 'Email: Gmail test mode (sent to the test address only).' : 'Demo queue · external delivery disabled.'}</p>
   </section>`;
 }
 

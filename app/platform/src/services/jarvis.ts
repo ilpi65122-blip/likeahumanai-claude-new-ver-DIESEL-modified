@@ -98,10 +98,14 @@ export async function ackEvent(db: Db, eventId: string, body: unknown) {
   });
 }
 
+/** How JARVIS reports its mailbox: simulated folders (default) or the real Gmail mailbox, with sending off, test-only or live. */
+export const MAIL_MODES = ['simulated', 'gmail-receive', 'gmail-test', 'gmail-live'];
+
 export async function heartbeat(q: Queryable, body: unknown) {
   const info = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   await q.query(`UPDATE jarvis_state SET last_heartbeat = now(), worker_info = $1 WHERE id = 'jarvis'`, [JSON.stringify({
     version: str(info.version).slice(0, 40), provider: str(info.provider).slice(0, 80), failureMode: str(info.failureMode).slice(0, 40),
+    mailMode: MAIL_MODES.includes(str(info.mailMode)) ? str(info.mailMode) : 'simulated',
   })]);
   return { ok: true };
 }
@@ -193,7 +197,8 @@ function parseInbound(body: unknown) {
   }
   const receivedAt = b.receivedAt && !Number.isNaN(new Date(b.receivedAt).getTime()) ? new Date(b.receivedAt) : new Date();
   if (Object.keys(fields).length) throw validation(fields);
-  return { providerMessageId, from, to, subject, body: text, receivedAt, attachments };
+  // JARVIS says false only for mail it read from the real Gmail mailbox.
+  return { providerMessageId, from, to, subject, body: text, receivedAt, attachments, simulated: b.simulated !== false };
 }
 
 /** Problems with an attachment that make an email ambiguous. The platform checks size and PDF form itself, whatever JARVIS says. */
@@ -252,7 +257,7 @@ export async function recordInbound(db: Db, body: unknown) {
     }
     await audit(q, { actor: null, actorLabel: JARVIS_LABEL, entityType: 'inbound_email', entityId: emailId,
       action: matched ? 'email_matched' : 'email_to_manual_review', newStatus: matched ? 'matched' : 'manual_review', reason: matched ? null : reasons.join(' '),
-      caseId: matched ? caseId : null, details: { provider_message_id: m.providerMessageId, from: m.from, attachments: m.attachments.length, simulated: true } });
+      caseId: matched ? caseId : null, details: { provider_message_id: m.providerMessageId, from: m.from, attachments: m.attachments.length, simulated: m.simulated } });
     if (matched) {
       await outbox(q, { type: 'inbound.matched', caseId, entityType: 'inbound_email', entityId: emailId, subject: 'Internal event: email matched to a case',
         body: 'Internal event for JARVIS (not a message).', internal: true });
@@ -499,7 +504,8 @@ export async function approveDraft(db: Db, actor: Actor | null, draftId: string,
       [draftId, subject, text, a.userId]);
     await q.query(`UPDATE jarvis_tasks SET status = 'done' WHERE id = $1`, [d.task_id]);
     const notificationId = newId('jnt');
-    const fullBody = `${text}\n\nReviewed by ${a.fullName}. Prepared by JARVIS for ${d.case_id}. (Simulated email: nothing is sent.)`;
+    // JARVIS adds "(Simulated email: nothing is sent.)" itself when its mailbox is simulated; with real Gmail it is real.
+    const fullBody = `${text}\n\nReviewed by ${a.fullName}. Prepared by JARVIS for ${d.case_id}.`;
     const eventId = await outbox(q, { type: 'jarvis.notification', caseId: d.case_id, entityType: 'jarvis_notification', entityId: notificationId,
       recipientName: recipient.fullName, recipientEmail: recipient.email, subject, body: fullBody, linkPath: d.case_id ? `/cases/${d.case_id}` : undefined });
     await q.query(`INSERT INTO jarvis_notifications (id, draft_id, case_id, recipient_user_id, recipient_email, subject, body, outbox_event_id)
@@ -568,7 +574,7 @@ export async function recordAttempt(db: Db, id: string, body: unknown) {
       await q.query(`UPDATE jarvis_notifications SET status = 'delivered', provider_message_id = $2, delivered_at = now(), last_error = NULL, version = version + 1 WHERE id = $1`,
         [id, str(b.providerMessageId) || null]);
       await audit(q, { actor: null, actorLabel: JARVIS_LABEL, entityType: 'jarvis_notification', entityId: id, action: 'notification_delivered', priorStatus: n.status, newStatus: 'delivered',
-        caseId: n.case_id, details: { provider_message_id: str(b.providerMessageId), via: result, simulated: true } });
+        caseId: n.case_id, details: { provider_message_id: str(b.providerMessageId), via: result, simulated: b.simulated !== false } });
       return { id, status: 'delivered', duplicate: false };
     }
     if (['timeout', 'refused'].includes(result)) {

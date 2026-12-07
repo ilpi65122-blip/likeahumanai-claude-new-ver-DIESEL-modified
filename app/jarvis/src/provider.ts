@@ -11,8 +11,32 @@ import type { FailureMode } from './config.js';
 
 export class InboxFormatError extends Error {}
 
+/** timeout: the provider may or may not have accepted it (JARVIS checks receipts). refused: not accepted, retry later.
+ *  blocked: JARVIS's own safety rules forbid this send (for example a recipient outside the allowlist); never retried. */
 export class ProviderError extends Error {
-  constructor(public kind: 'timeout' | 'refused', message: string) { super(message); }
+  constructor(public kind: 'timeout' | 'refused' | 'blocked', message: string) { super(message); }
+}
+
+type MaybePromise<T> = T | Promise<T>;
+
+/** What the agents need from a mailbox: the simulated folders (default) or the real Gmail mailbox (gmail.ts). */
+export interface MailProvider {
+  readonly kind: 'simulated' | 'gmail';
+  /** Short label for the platform's JARVIS page (max 80 characters). */
+  describe(): string;
+  /** simulated | gmail-receive (sending stays simulated) | gmail-test (sends only to the test address) | gmail-live */
+  mode(): string;
+  failureMode(): string;
+  /** Who accepted a sent message, for the delivery record: "the simulated provider" or the real Gmail account. */
+  acceptedBy(): string;
+  pending(): MaybePromise<string[]>;
+  read(ref: string): MaybePromise<InboxEmail>;
+  reject(ref: string, reason: string): MaybePromise<void>;
+  markProcessed(ref: string): MaybePromise<void>;
+  /** Optional: remember a handed-over email for the local JARVIS page. */
+  noteHandled?(e: InboxEmail): void;
+  send(m: { idempotencyKey: string; to: string; subject: string; body: string }): MaybePromise<string>;
+  lookup(idempotencyKey: string): MaybePromise<{ providerMessageId: string } | null>;
 }
 
 export interface InboxEmail {
@@ -22,7 +46,13 @@ export interface InboxEmail {
 
 export interface SentRecord { providerMessageId: string; idempotencyKey: string; to: string; subject: string; body: string; acceptedAt: string; simulated: true; }
 
-export class SimulatedMailbox {
+export const SIMULATED_FOOTER = '(Simulated email: nothing is sent.)';
+
+export class SimulatedMailbox implements MailProvider {
+  readonly kind = 'simulated' as const;
+  describe() { return 'simulated mailbox'; }
+  mode() { return 'simulated'; }
+  acceptedBy() { return 'the simulated provider'; }
   readonly inbox: string; readonly processed: string; readonly rejected: string; readonly sent: string; private settings: string;
   constructor(public dir: string, private samplesDir: string, private defaultMode: FailureMode) {
     this.inbox = path.join(dir, 'inbox');
@@ -137,7 +167,7 @@ export class SimulatedMailbox {
     const mode = this.failureMode();
     if (mode === 'refuse') throw new ProviderError('refused', 'Simulated provider refused the message (SIMULATE_SEND_FAILURE=refuse).');
     const providerMessageId = `<${randomUUID()}@provider.simulated>`;
-    const rec: SentRecord = { providerMessageId, idempotencyKey: m.idempotencyKey, to: m.to, subject: m.subject, body: m.body, acceptedAt: new Date().toISOString(), simulated: true };
+    const rec: SentRecord = { providerMessageId, idempotencyKey: m.idempotencyKey, to: m.to, subject: m.subject, body: `${m.body}\n\n${SIMULATED_FOOTER}`, acceptedAt: new Date().toISOString(), simulated: true };
     writeFileSync(path.join(this.sent, `${Date.now()}-${randomUUID().slice(0, 8)}.json`), JSON.stringify(rec, null, 2));
     if (mode === 'timeout_after_send') throw new ProviderError('timeout', 'Simulated provider timed out after accepting the message (SIMULATE_SEND_FAILURE=timeout_after_send).');
     return providerMessageId;

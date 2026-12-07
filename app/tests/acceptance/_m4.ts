@@ -162,7 +162,8 @@ export function runJarvis(live: LivePlatform, env: Record<string, string> = {}, 
       cwd: APP_DIR,
       env: {
         ...process.env, PLATFORM_URL: live.url, JARVIS_SERVICE_TOKEN: TOKEN, JARVIS_MAILBOX_DIR: live.mailbox, JARVIS_PAGE: 'false',
-        JARVIS_POLL_MS: '100', JARVIS_RETRY_BASE_MS: '10', JARVIS_EXIT_WHEN_IDLE: 'true', SIMULATE_SEND_FAILURE: 'none', ...env,
+        JARVIS_POLL_MS: '100', JARVIS_RETRY_BASE_MS: '10', JARVIS_EXIT_WHEN_IDLE: 'true', SIMULATE_SEND_FAILURE: 'none',
+        JARVIS_MAIL_MODE: 'simulated', ...env, // never the real Gmail mailbox from a .env on this computer
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });

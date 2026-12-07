@@ -344,14 +344,14 @@ scoped JARVIS API below with a service token. All email is **simulated** (local 
 |---|---|
 | `GET /events?after=SEQ&limit=N` | Committed events in order: `{cursor, events:[{id, seq, type, caseId, caseVersion, entityType, entityId, entityVersion, internal, createdAt}]}`. Without `after`: from the platform-kept cursor. Never recipients or bodies. |
 | `POST /events/:id/ack` `{result}` | Marks the event handled once (`jarvis_event_acks`), writes one audit entry `event_handled`, moves the cursor. Again: 200 `{duplicate:true}`, nothing new. |
-| `POST /heartbeat` | Last heartbeat; after 60 s without one the JARVIS screen shows "offline". |
+| `POST /heartbeat` `{version, provider, failureMode, mailMode}` | Last heartbeat; after 60 s without one the JARVIS screen shows "offline". `mailMode`: `simulated` (default) \| `gmail-receive` \| `gmail-test` \| `gmail-live`; the JARVIS pages show "Live email" for the Gmail modes. |
 | `GET /cases/:id/context` | Status, version, responsible person, next action, request terms, offers and revisions (no invoices, receipts or bank details), people on the case. |
 | `GET /documents/:id` | Offer specification sheets only (base64 + SHA-256). Any other document: 403. |
-| `POST /inbound` | One simulated email `{providerMessageId, from, to, subject, body, receivedAt, attachments:[{filename, mimeType, contentBase64, check}]}`. 201 new, 200 `{duplicate:true}` for a known provider message ID. Answer `{emailId, status: matched|manual_review, caseId, reason}`. |
+| `POST /inbound` | One email `{providerMessageId, from, to, subject, body, receivedAt, attachments:[{filename, mimeType, contentBase64, check}], simulated}` (`simulated: false` only for mail read from the real Gmail mailbox; recorded in the audit). 201 new, 200 `{duplicate:true}` for a known provider message ID. Answer `{emailId, status: matched|manual_review, caseId, reason}`. |
 | `GET /inbound/:id` | The stored email and its original attachments. |
 | `POST /tasks` | A task and at most one draft (see below). 201 new, 200 `{duplicate:true}` with the existing task. |
 | `GET /notifications/:id` | An approved notification to deliver. Rechecks the recipient's access: lost access marks it failed. |
-| `POST /notifications/:id/attempts` `{attemptKey, result, providerMessageId, detail}` | One delivery attempt per key. `delivered`/`receipt_found` → delivered (once); `timeout`/`refused`/`receipt_missing` recorded; `gave_up` → failed. |
+| `POST /notifications/:id/attempts` `{attemptKey, result, providerMessageId, detail, simulated}` | One delivery attempt per key. `delivered`/`receipt_found` → delivered (once); `timeout`/`refused`/`receipt_missing` recorded; `gave_up` → failed. |
 | `GET /admin/backup` | Every table (consistent snapshot) for `npm run backup`. This computer (127.0.0.1) only. |
 
 ### Event queue
