@@ -1,7 +1,7 @@
 // JSON API. Every route checks the signed-in user on the server (see authz.ts). The pages call the same services.
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import type { AppContext } from '../server.js';
-import { isLoopback, SESSION_COOKIE } from '../server.js';
+import { attachmentHeader, isLocalRequest, SESSION_COOKIE } from '../server.js';
 import { isActiveMembership, requireActor, requireOperator } from '../authz.js';
 import { recordSignIn, signIn, signOut } from '../services/auth.js';
 import * as apps from '../services/applications.js';
@@ -95,11 +95,11 @@ export async function apiRoutes(api: FastifyInstance, { db, config }: AppContext
   api.get<{ Params: { id: string } }>('/cases/:id', async (req) => cases.getCase(db, req.actor, req.params.id, todayOf(config)));
   api.get<{ Params: { id: string } }>('/cases/:id/export.csv', async (req, reply) => {
     const body = await cases.exportCase(db, req.actor, req.params.id, todayOf(config));
-    return reply.type('text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="${req.params.id}-summary.csv"`).send(body);
+    return reply.type('text/csv; charset=utf-8').header('Content-Disposition', attachmentHeader(`${req.params.id}-summary.csv`)).send(body);
   });
   api.get<{ Params: { id: string; docId: string } }>('/cases/:id/documents/:docId', async (req, reply) => {
     const d = await cases.downloadDocument(db, req.actor, req.params.id, req.params.docId);
-    return reply.type(d.mimeType).header('Content-Disposition', `attachment; filename="${d.filename}"`).send(d.content);
+    return reply.type(d.mimeType).header('Content-Disposition', attachmentHeader(d.filename)).send(d.content);
   });
 
   /* Milestone 2: RFQs, offers, corrections and award */
@@ -139,7 +139,7 @@ export async function apiRoutes(api: FastifyInstance, { db, config }: AppContext
 
   /* Local message preview (development only, this computer only). */
   api.get('/dev/outbox', async (req) => {
-    if (!config.devPreview || !isLoopback(req.ip)) throw notFound();
+    if (!config.devPreview || !isLocalRequest(req)) throw notFound();
     return { delivery: 'preview_only', events: await listOutbox(db) };
   });
 }

@@ -41,13 +41,20 @@ export function readConfig(env = process.env): Config {
   if (env.LIVE_MESSAGING === 'true' || env.PAYMENTS === 'true') {
     throw new Error('LIVE_MESSAGING and PAYMENTS are disabled in this milestone until the owner authorizes them.');
   }
+  const host = env.HOST ?? '127.0.0.1';
+  const localHost = ['127.0.0.1', 'localhost', '::1'].includes(host);
+  // Security review 2026-12-07: the local demo controls (Simulate as, Reset, message preview with private links)
+  // never run on an address other people can reach. They stay on by default on this computer only.
+  if (!localHost && env.DEV_PREVIEW === 'true') {
+    throw new Error(`DEV_PREVIEW=true is refused with HOST=${host}: the local demo controls must not be reachable from other computers. Set DEV_PREVIEW=false.`);
+  }
   return {
     port: Number(env.PORT ?? 3000),
-    host: env.HOST ?? '127.0.0.1',
+    host,
     databaseUrl: env.DATABASE_URL || undefined,
     pgliteDir: path.resolve(appRoot, env.PGLITE_DIR ?? '.pglite'),
     cookieSecure: env.COOKIE_SECURE === 'true',
-    devPreview: env.DEV_PREVIEW !== 'false',
+    devPreview: localHost && env.DEV_PREVIEW !== 'false',
     seedPassword: env.SEED_PASSWORD ?? 'Test-Only-2027!',
     fixedToday: /^\d{4}-\d{2}-\d{2}$/.test(env.DGT_TODAY ?? '') ? env.DGT_TODAY : undefined,
     liveMessaging: false,

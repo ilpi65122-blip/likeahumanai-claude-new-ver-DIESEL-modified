@@ -83,6 +83,8 @@ ${rejected.length ? `<h2 style="margin-top:12px">Set aside (not a usable email)<
       res.end(html);
     };
     try {
+      // This computer only: a page on another site that points its own name at 127.0.0.1 (DNS rebinding) is refused.
+      if (!/^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(String(req.headers.host ?? ''))) return send(403, 'This page answers on localhost only.');
       const url = new URL(req.url ?? '/', 'http://localhost');
       if (req.method === 'GET' && url.pathname === '/') return send(200, render(url.searchParams.get('n') ?? ''));
       if (req.method === 'GET' && url.pathname === '/health') { res.writeHead(200, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ ok: true, platformOnline: state.platformOnline, simulated: true })); }

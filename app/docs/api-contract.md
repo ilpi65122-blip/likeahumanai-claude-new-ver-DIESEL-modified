@@ -108,7 +108,7 @@ Every submission is kept unchanged in `revisions[]`. `history[]` lists each chan
 | Method and path | Body | Answer |
 |---|---|---|
 | `GET /invitations/:token` | — | `{invitation:{full_name, email, organization_name, case_id, case_role, status, expired, ...}, existingAccount}` |
-| `POST /invitations/:token/accept` | new account: `password` (≥ 12), `password_confirm`; existing account with that email: its current `password` | `{userId, membershipId}` and the session cookie (signed in). Accepted → `409`; revoked/expired/company revoked → `410`; bad password → `422`. |
+| `POST /invitations/:token/accept` | new account: `password` (≥ 12), `password_confirm`; existing account with that email: its current `password` | `{userId, membershipId}` and the session cookie (signed in). Accepted → `409`; revoked/expired/company revoked → `410`; bad password → `422`; wrong passwords count toward the sign-in lockout (5 → `429` for 15 minutes). |
 
 ## Session
 
@@ -138,6 +138,14 @@ Signed-out page requests to private pages redirect to `/signin` (303).
 | Path | Answer |
 |---|---|
 | `GET /api/dev/outbox`, `/dev/outbox` | API answer `{delivery:"preview_only", events:[{id, type, case_id, entity_type, entity_id, recipient_name, recipient_email, subject, body, link_path, delivery, created_at}]}`, newest first. Messages that would be sent (`delivery:"preview_only"`), only when `DEV_PREVIEW=true` and the request comes from this computer. Never sent. |
+
+"This computer" (security review 2026-12-07) means: the connection is from loopback, carries no proxy header
+(`X-Forwarded-For`, `X-Forwarded-Host`, `X-Real-IP`, `Forwarded`) and its `Host` is `localhost`, `127.0.0.1` or `[::1]`.
+Otherwise `404`. The same rule guards `/dev/simulate-as`, `/dev/reset` and `/jarvis/v1/admin/backup`. `DEV_PREVIEW` is off
+when `HOST` is not a loopback address; `DEV_PREVIEW=true` with such a `HOST` refuses to start.
+Downloads send `Content-Disposition: attachment; filename="<ASCII>"; filename*=UTF-8''<encoded>`. CSV cells that start with
+`=`, `+`, `-`, `@`, tab or carriage return (and are not plain numbers) are prefixed with `'`. With `COOKIE_SECURE=true` every answer
+carries `Strict-Transport-Security`. After sign-in, `next` must be a path on this site (`//host` and `/\host` go to `/desk`).
 | `GET /health` | `{ok, database, liveMessaging:false, payments:false, deployment:false}` |
 
 ## Milestone 2: RFQs, private offers, corrections and award
@@ -334,7 +342,8 @@ scoped JARVIS API below with a service token. All email is **simulated** (local 
 
 ### Service token
 - `Authorization: Bearer TOKEN` on `/jarvis/v1/*`. Token from `JARVIS_SERVICE_TOKEN`, or generated once by the platform into
-  `app/.jarvis/service-token` (ignored by Git). Only the SHA-256 hash is stored (`service_tokens`).
+  `app/.jarvis/service-token` (ignored by Git). Only the SHA-256 hash is stored (`service_tokens`). At start-up the current
+  token replaces every other JARVIS token, so changing `JARVIS_SERVICE_TOKEN` stops the old one at once.
 - No or wrong token on `/jarvis/v1/*`: 401. Any `Authorization` header on another route (pages, `/api/*`): 403
   `forbidden` ("The JARVIS service token is valid only on the JARVIS API").
 - The service account is the user `usr_jarvis` ("JARVIS · service account"): no password, no membership, no sign-in.

@@ -1,6 +1,6 @@
 import type { Db, Queryable } from '../db.js';
 import { loadMemberships, type Actor } from '../authz.js';
-import { HttpError, newToken, sha256, verifyPassword } from '../security.js';
+import { hashPassword, HttpError, newToken, sha256, verifyPassword } from '../security.js';
 import { audit } from './audit.js';
 
 const SESSION_HOURS = 12;
@@ -15,24 +15,41 @@ export async function signIn(db: Db, email: string, password: string): Promise<{
   );
   const user = rows[0];
   const generic = new HttpError(401, 'The email or password is not correct.', 'invalid_credentials');
-  if (!user) throw generic;
+  if (!user) {
+    // Same work as a real check, so the answer time does not reveal which emails have an account.
+    await verifyPassword(String(password ?? ''), await dummyHash());
+    throw generic;
+  }
+  if (!(await checkPassword(db, user, password))) throw generic;
+  const sessionToken = await createSession(db, user.id);
+  const actor = (await actorFromSession(db, sessionToken))!;
+  return { sessionToken, actor };
+}
+
+let dummy: Promise<string> | undefined;
+const dummyHash = () => (dummy ??= hashPassword(newToken()));
+
+/**
+ * Checks a user's password with the shared lockout: 5 wrong passwords lock the account for 15 minutes.
+ * Used by sign-in and by accepting an invitation with an existing account (security review 2026-12-07),
+ * so the invitation form cannot be used to guess a password without limit.
+ */
+export async function checkPassword(q: Queryable, user: { id: string; password_hash: string; failed_logins: number; locked_until: string | null }, password: unknown): Promise<boolean> {
   if (user.locked_until && new Date(user.locked_until) > new Date()) {
     throw new HttpError(429, 'Too many failed attempts. Try again in 15 minutes.', 'locked');
   }
   if (!(await verifyPassword(String(password ?? ''), user.password_hash))) {
     const failed = user.failed_logins + 1;
-    await db.query(
+    await q.query(
       `UPDATE users SET failed_logins = CASE WHEN $2::int >= ${MAX_FAILED} THEN 0 ELSE $2::int END,
               locked_until = CASE WHEN $2::int >= ${MAX_FAILED} THEN now() + interval '${LOCK_MINUTES} minutes' ELSE NULL END
         WHERE id = $1`,
       [user.id, failed],
     );
-    throw generic;
+    return false;
   }
-  await db.query(`UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1`, [user.id]);
-  const sessionToken = await createSession(db, user.id);
-  const actor = (await actorFromSession(db, sessionToken))!;
-  return { sessionToken, actor };
+  await q.query(`UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1`, [user.id]);
+  return true;
 }
 
 export async function createSession(q: Queryable, userId: string): Promise<string> {
