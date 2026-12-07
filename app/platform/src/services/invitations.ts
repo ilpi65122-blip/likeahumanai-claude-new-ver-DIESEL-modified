@@ -2,9 +2,9 @@
 // shown in the local invitation preview (live email is disabled).
 import type { Db, Queryable } from '../db.js';
 import { CASE_ROLE_PERMISSIONS, COMPANY_ADMIN_PERMISSIONS, DEFAULT_MEMBER_PERMISSIONS, requireOperator, type Actor } from '../authz.js';
-import { conflict, hashPassword, HttpError, newId, newToken, notFound, sha256, verifyPassword } from '../security.js';
+import { conflict, hashPassword, HttpError, newId, newToken, notFound, sha256 } from '../security.js';
 import { audit, outbox } from './audit.js';
-import { createSession } from './auth.js';
+import { checkPassword, createSession } from './auth.js';
 
 const INVITE_DAYS = 7;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -101,6 +101,22 @@ function usable(inv: InvitationRow) {
 export async function acceptInvitation(db: Db, token: string, raw: any) {
   const password = typeof raw?.password === 'string' ? raw.password : '';
   const confirm = typeof raw?.password_confirm === 'string' ? raw.password_confirm : '';
+  // An existing account proves it is the same person with its current password, under the sign-in lockout.
+  // Checked before the transaction, so a wrong password is still counted (security review 2026-12-07).
+  let provenUserId: string | null = null;
+  const pre = (await db.query<{ email: string }>(`SELECT i.email FROM invitations i WHERE i.token_hash = $1`, [sha256(String(token ?? ''))])).rows[0];
+  if (pre) {
+    const user = (await db.query<{ id: string; password_hash: string; failed_logins: number; locked_until: string | null }>(
+      `SELECT id, password_hash, failed_logins, locked_until FROM users WHERE email = $1`, [pre.email])).rows[0];
+    if (user) {
+      const { rows } = await db.query<InvitationRow>(`${INV_SELECT} WHERE i.token_hash = $1`, [sha256(String(token ?? ''))]);
+      usable(rows[0]);
+      if (!(await checkPassword(db, user, password))) {
+        throw new HttpError(422, 'Enter the current password of your existing DGT account.', 'validation', { password: 'Password not correct.' });
+      }
+      provenUserId = user.id;
+    }
+  }
   return db.tx(async (q) => {
     const { rows } = await q.query<InvitationRow>(`${INV_SELECT} WHERE i.token_hash = $1 FOR UPDATE OF i`, [sha256(String(token ?? ''))]);
     const inv = rows[0];
@@ -110,7 +126,7 @@ export async function acceptInvitation(db: Db, token: string, raw: any) {
     let userId: string;
     if (existing) {
       // The address already has an account: prove it is the same person before adding the membership.
-      if (!(await verifyPassword(password, existing.password_hash))) {
+      if (existing.id !== provenUserId) {
         throw new HttpError(422, 'Enter the current password of your existing DGT account.', 'validation', { password: 'Password not correct.' });
       }
       userId = existing.id;

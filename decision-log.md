@@ -51,6 +51,8 @@ Details of each milestone are in its prompt file, `milestones/<milestone>/instru
 | 2026-12-07 | JARVIS email | Gmail through IMAP/SMTP with a Google app password kept only in my `.env`. Simulated mailbox stays the default (`JARVIS_MAIL_MODE=simulated`). | Claude |
 | 2026-12-07 | JARVIS email | JARVIS reads only inbox mail with "DGT" in the subject from the day it is switched on, and only labels it (`JARVIS-processed`); it deletes, moves and marks nothing. | Claude |
 | 2026-12-07 | JARVIS email | Sending has three steps: `off` (default, still simulated), `test` (only to the JARVIS mailbox), `live` (only to an allowlist). Every message still needs a person's approval on the platform. | Claude |
+| 2026-12-07 | Security | Pre-pilot security review. Fixed: the local demo controls ("Simulate as", Reset, message preview with private links) now answer only to a request from this computer that did not pass through a proxy and uses a local host name, and are off when `HOST` is a network address (`DEV_PREVIEW=true` with such a `HOST` refuses to start). | Claude |
+| 2026-12-07 | Security | Fixed: sign-in redirect accepts only paths on this site (`/\host` refused); downloads use a safe `Content-Disposition` (quotes, line breaks, accents); CSV export neutralises spreadsheet formulas; unknown emails take as long as wrong passwords; the invitation form for an existing account counts wrong passwords under the sign-in lockout; a changed JARVIS service token replaces the old one at start-up; HSTS when `COOKIE_SECURE=true`; the JARVIS mailbox page answers on localhost only. Tests: `app/tests/acceptance/security-review.test.ts`. | Claude |
 
 ## Open questions for me (before the live pilot)
 
@@ -86,8 +88,13 @@ Claude's assumptions I can still change:
 14. Which real mailbox and mail provider should JARVIS use for the pilot, and which address do partners write to? (Also open question 5.)
     Partly answered 7 December 2026: Gmail ilpi65122@gmail.com, built behind `JARVIS_MAIL_MODE=gmail`. Still open: a
     separate address for partners (a personal mailbox mixes private mail), and which addresses go on the live allowlist.
-18. The Gmail connection was tested against a fake Gmail only. Please run `npm run jarvis:check-gmail` and section 5f of
+20. The Gmail connection was tested against a fake Gmail only. Please run `npm run jarvis:check-gmail` and section 5f of
     `app/SETUP-WINDOWS.md` on your PC and tell me what fails.
 15. May JARVIS later use an outside AI service to read documents and draft messages? Today its checks are plain rules.
 16. After the award, Leon can get both the platform's step message and a JARVIS reminder that Iris approves. Keep both, or let JARVIS reminders replace step messages?
 17. Milestone 4 was not run on your Windows PC. Please try section 5d of `app/SETUP-WINDOWS.md` and tell me what fails.
+
+## Open questions from the security review (2026-12-07)
+
+18. Before partners reach the app from the internet: it needs HTTPS in front (then `COOKIE_SECURE=true`, `DEV_PREVIEW=false`), a rate limit per address on sign-in and "Request access", and a way for a person to reset a forgotten password. None of this is built; deployment stays off until you say so.
+19. Sessions last 12 hours and end only on sign-out or expiry. Should revoking a membership also sign the person out everywhere (today their pages are refused at once, but the session stays)?

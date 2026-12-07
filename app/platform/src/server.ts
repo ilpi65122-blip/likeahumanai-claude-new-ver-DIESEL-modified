@@ -37,6 +37,27 @@ export function isLoopback(ip: string) {
   return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
 }
 
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i;
+
+/**
+ * "This computer only" (security review 2026-12-07): the connection is from loopback, it did not pass through a
+ * reverse proxy (which would make every visitor look like 127.0.0.1), and the Host is a local name (blocks DNS
+ * rebinding from a web page). Used by the local demo controls, the message preview and the backup route.
+ */
+export function isLocalRequest(req: Pick<FastifyRequest, 'ip' | 'headers'>): boolean {
+  if (!isLoopback(req.ip)) return false;
+  const h = req.headers;
+  if (h['x-forwarded-for'] || h['x-forwarded-host'] || h['x-real-ip'] || h['forwarded']) return false;
+  return LOCAL_HOST.test(String(h.host ?? ''));
+}
+
+/** A Content-Disposition header that cannot break on quotes, line breaks or non-Latin file names (RFC 6266 / 5987). */
+export function attachmentHeader(filename: string): string {
+  const name = String(filename ?? '').replace(/[\x00-\x1f\x7f]/g, '').trim() || 'download';
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+
 export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
   const app = Fastify({ logger: false, trustProxy: false, bodyLimit: 256 * 1024 });
   await app.register(cookie);
@@ -78,6 +99,7 @@ export async function buildServer(ctx: AppContext): Promise<FastifyInstance> {
     reply.header('Referrer-Policy', 'same-origin'); // links carry private tokens: never send them to other sites
     reply.header('X-Frame-Options', 'DENY');
     reply.header('Content-Security-Policy', "default-src 'self'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+    if (ctx.config.cookieSecure) reply.header('Strict-Transport-Security', 'max-age=31536000');
     if (!req.url.startsWith('/static/') && !req.url.startsWith('/images/')) reply.header('Cache-Control', 'no-store');
     return payload;
   });

@@ -211,8 +211,10 @@ export async function getCase(q: Queryable, actor: Actor | null, caseId: string,
 
 const day = (v: unknown) => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v ?? '').slice(0, 10));
 
-const csv = (v: unknown) => {
-  const t = v === null || v === undefined ? '' : String(v);
+export const csv = (v: unknown) => {
+  let t = v === null || v === undefined ? '' : String(v);
+  // Security review 2026-12-07: a partner-typed value such as =HYPERLINK(...) must not run as a spreadsheet formula.
+  if (/^[=+\-@\t\r]/.test(t) && !/^-?\d+(\.\d+)?$/.test(t)) t = `'${t}`;
   return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
 };
 
