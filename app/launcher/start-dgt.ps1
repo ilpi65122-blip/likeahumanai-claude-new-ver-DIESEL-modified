@@ -1,12 +1,14 @@
 # Diesel Global Trading 2027 - one-click start (Windows).
 # Started by the "DGT 2027" desktop button (see install-desktop-shortcut.ps1) or by "Start DGT.cmd".
 # 1. Checks Node.js and npm, installs packages when they are missing or out of date, creates .env if missing.
-# 2. Finds the port: PORT from .env, unless another program (for example another website) already uses it; then the first
-#    free port of 3027, 3037, 3047... The choice is remembered in app\.jarvis\launcher-ports (local only, not in Git).
-#    It looks at the page on the port, so it never mistakes another site for DGT.
+# 2. Uses DGT's own fixed ports, chosen to stay clear of the owner's other local projects (3000 yachts site,
+#    3027 Precious Metals Global Trading): app 4270, JARVIS page 4271. To change them, set DGT_LAUNCHER_PORT and
+#    DGT_LAUNCHER_JARVIS_PORT in app\.env. PORT and JARVIS_PORT in .env are not used by the button.
+#    It looks at the page on the port, so it never mistakes another site for DGT, and stops with a message if another
+#    program has the port.
 # 3. Starts the app (npm start) in its own window, unless DGT is already running there.
 # 4. Starts JARVIS (npm run jarvis) in a second window, unless it is already running, pointed at that port.
-#    JARVIS keeps the mail mode in .env. Its own page moves the same way (3100, else 3127, 3137...).
+#    JARVIS keeps the mail mode in .env.
 # 5. Opens http://localhost:<port> in the default browser.
 # To stop: close the two windows "DGT app" and "DGT JARVIS" (or press Ctrl+C in them).
 # Nothing here changes .env once it exists, sends a message, or touches the database.
@@ -76,17 +78,12 @@ function Get-PortOwner([int]$port) {
   return 'other'
 }
 
-# First port of $candidates that already runs $want, or else the first free one.
-function Select-Port($candidates, $want, $what) {
-  $free = $null
-  foreach ($p in ($candidates | Where-Object { $_ } | Select-Object -Unique)) {
-    $owner = Get-PortOwner ([int]$p)
-    if ($owner -eq $want) { return @{ Port = [int]$p; Running = $true } }
-    if ($owner -eq 'free' -and -not $free) { $free = [int]$p }
-    if ($owner -ne 'free' -and $owner -ne $want) { Say "Port $p is used by another program; $what will not use it." }
-  }
-  if (-not $free) { Fail "No free port found for $what. Close a program that uses ports $($candidates -join ', ') and try again." }
-  return @{ Port = $free; Running = $false }
+# Uses $port when it is free or already runs $want; stops with a message when another program has it.
+function Use-Port([int]$port, $want, $what, $setting) {
+  $owner = Get-PortOwner $port
+  if ($owner -eq $want) { return $true }
+  if ($owner -eq 'free') { return $false }
+  Fail "Port $port is used by another program, so $what cannot use it. Open app\.env in Notepad, add a line $setting=<another port> (for example $setting=$($port + 10)), save with Ctrl+S, and double-click the button again."
 }
 
 # Opens a new PowerShell window with a title that runs one npm command in the app folder and stays open.
@@ -119,21 +116,27 @@ if (-not (Test-Path (Join-Path $AppDir '.env'))) {
   Say 'Created .env from .env.example (first start).'
 }
 
-# --- Ports (remembered choice first, then .env, then 3027/3037/...) ---
-$memoryDir = Join-Path $AppDir '.jarvis'
-$memoryFile = Join-Path $memoryDir 'launcher-ports'
-$remembered = @{}
-if (Test-Path $memoryFile) {
-  foreach ($line in Get-Content $memoryFile) { if ($line -match '^(\w+)=(\d+)$') { $remembered[$Matches[1]] = $Matches[2] } }
+# --- Ports (fixed for DGT; see the top of this file) ---
+$port = [int](Get-EnvSetting 'DGT_LAUNCHER_PORT' '4270')
+$jarvisPort = [int](Get-EnvSetting 'DGT_LAUNCHER_JARVIS_PORT' '4271')
+
+# An earlier version of this button picked ports like 3027 and wrote them here. If DGT still runs there, it must be
+# closed first: two copies of the app must not open the same database.
+$oldFile = Join-Path $AppDir '.jarvis\launcher-ports'
+if (Test-Path $oldFile) {
+  foreach ($line in Get-Content $oldFile) {
+    if ($line -match '^(\w+)=(\d+)$' -and [int]$Matches[2] -ne $port -and [int]$Matches[2] -ne $jarvisPort) {
+      $owner = Get-PortOwner ([int]$Matches[2])
+      if ($owner -eq 'dgt' -or $owner -eq 'jarvis') {
+        Fail "DGT from an earlier start still runs on port $($Matches[2]). Close the windows 'DGT app' and 'DGT JARVIS', then double-click the button again."
+      }
+    }
+  }
+  Remove-Item $oldFile -Force
 }
-$app = Select-Port @($remembered['PORT'], (Get-EnvSetting 'PORT' '3000'), 3027, 3037, 3047, 3057, 3067) 'dgt' 'the DGT app'
-$jarvis = Select-Port @($remembered['JARVIS_PORT'], (Get-EnvSetting 'JARVIS_PORT' '3100'), 3127, 3137, 3147, 3157) 'jarvis' 'JARVIS'
-$port = $app.Port
-$jarvisPort = $jarvis.Port
-$appRunning = $app.Running
-$jarvisRunning = $jarvis.Running
-New-Item -ItemType Directory -Force $memoryDir | Out-Null
-Set-Content -Path $memoryFile -Value @("PORT=$port", "JARVIS_PORT=$jarvisPort") -Encoding ASCII
+
+$appRunning = Use-Port $port 'dgt' 'the DGT app' 'DGT_LAUNCHER_PORT'
+$jarvisRunning = Use-Port $jarvisPort 'jarvis' 'JARVIS' 'DGT_LAUNCHER_JARVIS_PORT'
 $url = "http://localhost:$port"
 Say "DGT app port: $port. JARVIS page port: $jarvisPort."
 
