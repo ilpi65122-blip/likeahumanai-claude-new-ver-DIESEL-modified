@@ -12,6 +12,20 @@ drafts that a person must approve, delivers approved notifications through a sim
 and sends unclear emails to the operator for manual review. Plus backup and an isolated restore.
 Everything is fictional. Nothing is deployed, sent or paid, and no real email is received or sent.
 
+## Desktop button: start everything with one double-click
+
+Once, after `git pull`: open the folder `app\launcher` in File Explorer and double-click **Create desktop button.cmd**.
+A **DGT 2027** icon appears on your desktop. Double-clicking it:
+
+1. checks Node.js (and opens nodejs.org if it is missing or too old) and runs `npm install` when packages are missing or changed;
+2. creates `app\.env` from `.env.example` only if you have none (your own `.env` is never changed);
+3. starts the app in a window called **DGT app**, waits until it answers, then starts JARVIS in a window called **DGT JARVIS**
+   (in the mail mode your `.env` sets);
+4. opens http://localhost:3000 in your browser.
+
+If the app is already running, it only opens the browser. To stop, close the two windows (or press Ctrl+C in them).
+If you move the repo folder, double-click **Create desktop button.cmd** again.
+
 ## Connect JARVIS to the real Gmail mailbox (optional, about 10 minutes)
 
 Get the code first (`git fetch origin; git checkout main; git pull`, then `cd app; npm install`), then follow
