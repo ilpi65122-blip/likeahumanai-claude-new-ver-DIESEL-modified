@@ -1,9 +1,13 @@
 # Diesel Global Trading 2027 - one-click start (Windows).
 # Started by the "DGT 2027" desktop button (see install-desktop-shortcut.ps1) or by "Start DGT.cmd".
 # 1. Checks Node.js and npm, installs packages when they are missing or out of date, creates .env if missing.
-# 2. Starts the app (npm start) in its own window, unless it is already running.
-# 3. Starts JARVIS (npm run jarvis) in a second window, unless it is already running. JARVIS keeps the mail mode in .env.
-# 4. Opens http://localhost:<PORT> in the default browser.
+# 2. Finds the port: PORT from .env, unless another program (for example another website) already uses it; then the first
+#    free port of 3027, 3037, 3047... The choice is remembered in app\.jarvis\launcher-ports (local only, not in Git).
+#    It looks at the page on the port, so it never mistakes another site for DGT.
+# 3. Starts the app (npm start) in its own window, unless DGT is already running there.
+# 4. Starts JARVIS (npm run jarvis) in a second window, unless it is already running, pointed at that port.
+#    JARVIS keeps the mail mode in .env. Its own page moves the same way (3100, else 3127, 3137...).
+# 5. Opens http://localhost:<port> in the default browser.
 # To stop: close the two windows "DGT app" and "DGT JARVIS" (or press Ctrl+C in them).
 # Nothing here changes .env once it exists, sends a message, or touches the database.
 
@@ -55,9 +59,41 @@ function Wait-Port([int]$port, [int]$seconds, $what) {
   return $false
 }
 
+# What answers on a port: 'free', 'dgt' (this app), 'jarvis' (the JARVIS page) or 'other' (another program).
+function Get-PortOwner([int]$port) {
+  if (-not (Test-Port $port)) { return 'free' }
+  try {
+    $page = Invoke-WebRequest -Uri "http://127.0.0.1:$port/" -UseBasicParsing -TimeoutSec 5
+    $html = [string]$page.Content
+  } catch {
+    $html = ''
+    if ($_.Exception.Response) {
+      try { $html = (New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())).ReadToEnd() } catch { }
+    }
+  }
+  if ($html -match 'Diesel Global Trading 2027') { return 'dgt' }
+  if ($html -match '<title>JARVIS') { return 'jarvis' }
+  return 'other'
+}
+
+# First port of $candidates that already runs $want, or else the first free one.
+function Select-Port($candidates, $want, $what) {
+  $free = $null
+  foreach ($p in ($candidates | Where-Object { $_ } | Select-Object -Unique)) {
+    $owner = Get-PortOwner ([int]$p)
+    if ($owner -eq $want) { return @{ Port = [int]$p; Running = $true } }
+    if ($owner -eq 'free' -and -not $free) { $free = [int]$p }
+    if ($owner -ne 'free' -and $owner -ne $want) { Say "Port $p is used by another program; $what will not use it." }
+  }
+  if (-not $free) { Fail "No free port found for $what. Close a program that uses ports $($candidates -join ', ') and try again." }
+  return @{ Port = $free; Running = $false }
+}
+
 # Opens a new PowerShell window with a title that runs one npm command in the app folder and stays open.
+# The ports go in as environment variables, which win over .env (the app and JARVIS never override them).
 function Start-Window($title, $npmArgs) {
-  $command = "`$Host.UI.RawUI.WindowTitle = '$title'; Set-Location -LiteralPath '$($AppDir -replace "'", "''")'; npm $npmArgs"
+  $vars = "`$env:PORT='$script:port'; `$env:PLATFORM_URL='http://127.0.0.1:$script:port'; `$env:JARVIS_PORT='$script:jarvisPort'"
+  $command = "`$Host.UI.RawUI.WindowTitle = '$title'; $vars; Set-Location -LiteralPath '$($AppDir -replace "'", "''")'; npm $npmArgs"
   Start-Process powershell.exe -ArgumentList @('-NoExit', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $command) | Out-Null
 }
 
@@ -83,11 +119,23 @@ if (-not (Test-Path (Join-Path $AppDir '.env'))) {
   Say 'Created .env from .env.example (first start).'
 }
 
-$port = [int](Get-EnvSetting 'PORT' '3000')
-$jarvisPort = [int](Get-EnvSetting 'JARVIS_PORT' '3100')
+# --- Ports (remembered choice first, then .env, then 3027/3037/...) ---
+$memoryDir = Join-Path $AppDir '.jarvis'
+$memoryFile = Join-Path $memoryDir 'launcher-ports'
+$remembered = @{}
+if (Test-Path $memoryFile) {
+  foreach ($line in Get-Content $memoryFile) { if ($line -match '^(\w+)=(\d+)$') { $remembered[$Matches[1]] = $Matches[2] } }
+}
+$app = Select-Port @($remembered['PORT'], (Get-EnvSetting 'PORT' '3000'), 3027, 3037, 3047, 3057, 3067) 'dgt' 'the DGT app'
+$jarvis = Select-Port @($remembered['JARVIS_PORT'], (Get-EnvSetting 'JARVIS_PORT' '3100'), 3127, 3137, 3147, 3157) 'jarvis' 'JARVIS'
+$port = $app.Port
+$jarvisPort = $jarvis.Port
+$appRunning = $app.Running
+$jarvisRunning = $jarvis.Running
+New-Item -ItemType Directory -Force $memoryDir | Out-Null
+Set-Content -Path $memoryFile -Value @("PORT=$port", "JARVIS_PORT=$jarvisPort") -Encoding ASCII
 $url = "http://localhost:$port"
-$appRunning = Test-Port $port
-$jarvisRunning = Test-Port $jarvisPort
+Say "DGT app port: $port. JARVIS page port: $jarvisPort."
 
 # --- Packages (only when the app is not running, so files in use are not replaced) ---
 if (-not $appRunning -and -not $jarvisRunning) {
@@ -112,7 +160,7 @@ if ($appRunning) {
   Start-Window 'DGT app' 'start'
   Write-Host -NoNewline 'Waiting for the app'
   if (-not (Wait-Port $port 120 'app')) {
-    Fail "The app did not start within 2 minutes. Look at the 'DGT app' window for the error message. If port $port is used by another program, set PORT=3005 in app\.env."
+    Fail "The app did not start within 2 minutes. Look at the 'DGT app' window for the error message."
   }
   Say ' ready.'
 }
@@ -129,5 +177,6 @@ if ($jarvisRunning) {
 Say "Opening $url"
 Start-Process $url
 Say ''
-Say "Done. To stop: close the windows 'DGT app' and 'DGT JARVIS'."
+Say "Done. DGT is at $url and the JARVIS page at http://localhost:$jarvisPort"
+Say "To stop: close the windows 'DGT app' and 'DGT JARVIS'."
 Start-Sleep -Seconds 4

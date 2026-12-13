@@ -21,7 +21,13 @@ A **DGT 2027** icon appears on your desktop. Double-clicking it:
 2. creates `app\.env` from `.env.example` only if you have none (your own `.env` is never changed);
 3. starts the app in a window called **DGT app**, waits until it answers, then starts JARVIS in a window called **DGT JARVIS**
    (in the mail mode your `.env` sets);
-4. opens http://localhost:3000 in your browser.
+4. opens the app in your browser.
+
+**Port:** the button uses `PORT` from `.env` (3000) unless another program on your PC already answers there (for example
+another website). Then it picks the first free port of 3027, 3037, 3047..., tells you which, and remembers it in
+`app\.jarvis\launcher-ports`. JARVIS's page does the same (3100, else 3127, 3137...). The other program is left alone.
+To make the port permanent for the manual commands too (`npm start`, `npm run backup`), set `PORT=3027` and
+`PLATFORM_URL=http://127.0.0.1:3027` in `app\.env`.
 
 If the app is already running, it only opens the browser. To stop, close the two windows (or press Ctrl+C in them).
 If you move the repo folder, double-click **Create desktop button.cmd** again.
